@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>个人模拟研究 · QTrade</title>
+<style>
+:root{font-family:"DM Sans","Microsoft YaHei",sans-serif;color:#132a32;background:#f5f7f8}*{box-sizing:border-box}body{margin:0}main{max-width:1168px;margin:0 auto;padding:30px 22px 60px}header,nav,.controls,.values{display:flex;align-items:center;gap:16px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #d8e0e9;padding-bottom:18px}header strong{font-size:20px}a{color:#047367}h1{font-size:32px;margin:32px 0 18px}h2{font-size:20px;margin:0 0 10px}p{line-height:1.65;color:#4c6074}section{background:white;border:1px solid #dbe3eb;border-radius:10px;padding:22px;margin:16px 0}.controls{align-items:flex-end}label{display:grid;gap:7px;font-size:14px}button,select,input{font:inherit;border-radius:6px;padding:9px 12px;border:1px solid #a4b4c2}button{background:#047367;color:white;border-color:#047367;cursor:pointer}button:disabled{opacity:.5;cursor:default}input{max-width:120px}.values{align-items:stretch}.values div{flex:1;min-width:145px;background:#f4f7fa;padding:13px}dt{color:#52667a;font-size:13px}dd{margin:5px 0 0;font-size:20px;font-variant-numeric:tabular-nums}ul{padding-left:22px}li{margin:8px 0}output{display:block;margin-top:16px}p:empty,ul:empty{display:none}@media(max-width:480px){main{padding:18px 12px}section{padding:16px}.controls{gap:10px}h1{font-size:27px}}
+header{display:block;background:#102d35;color:#fff;border:0;padding:0}header .frame{max-width:1168px;margin:auto;padding:0 24px}header nav{min-height:61px;justify-content:space-between;border-bottom:1px solid #345058}header a{color:#fff;text-decoration:none}header .links{display:flex;gap:22px}header h1{margin:0;padding:26px 0 30px}header .brand{font-size:19px;font-weight:700}main{padding-top:8px}
+</style>
+</head>
+<body><header><div class="frame"><nav aria-label="QTrade 导航"><a class="brand" href="/">QTrade</a><div class="links"><a href="/dashboards/#personal">模拟收益</a><a href="/#/data">行情</a></div></nav><h1>个人模拟研究</h1></div></header><main>
+<section><h2>持仓价格压力测试</h2>
+<p>以所选账户最后一个已结算交易日为起点，模拟所有股票同比例涨跌后的净值。现金和应收项目保持原值，持仓数量固定，场景内没有交易费用。</p>
+<form class="controls" id="scenario"><label>模拟账户<select id="account"><option value="p4">个人 P4 · 候选</option><option value="c0">个人 P3/C0 · 对照</option></select></label>
+<label>股票价格变动（%）<input id="shock" type="number" step="1" min="-100" max="100" value="-5" required></label>
+<button id="calculate" type="submit">提交模拟</button></form>
+<output id="result" aria-live="polite"></output></section>
+<section><h2>冻结策略重放</h2><p>使用既有的预测与交易费用规则，对已观察的历史执行诊断重放。</p>
+<p id="health" role="status">正在读取研究队列…</p><button type="button" id="replay" disabled>提交重放</button>
+<p id="replay-status" role="status"></p><ul id="jobs" aria-label="本浏览器提交的重放"></ul></section>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+const base='/research/personal/api/';
+const fmt=new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+async function api(path,body){
+  const options={cache:'no-store',credentials:'same-origin'};
+  if(body!==undefined) Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const response=await fetch(base+path,options);
+  const value=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(typeof value.detail==='string'?value.detail:`服务返回 ${response.status}`);
+  return value;
+}
+byId('scenario').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const panel=byId('result'); byId('calculate').disabled=true; panel.textContent='正在计算…';
+  try {
+    const r=await api('scenarios',{account:byId('account').value,shock_percent:Number(byId('shock').value)});
+    const title=document.createElement('p');
+    title.textContent=`${r.account==='p4'?'个人 P4':'个人 P3/C0'} · 估值基准日 ${r.session} · 股票价格变动 ${r.shock_percent}%`;
+    const dl=document.createElement('dl');dl.className='values';
+    for(const [key,label] of [['base_nav_cny','已结算净值（元）'],['stock_market_value_cny','股票市值（元）'],['scenario_pnl_cny','情景盈亏（元）'],['scenario_nav_cny','情景净值（元）']]){
+      const group=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
+      dt.textContent=label;dd.textContent=fmt.format(Number(r[key]));group.append(dt,dd);dl.append(group);
+    }
+    panel.replaceChildren(title,dl);
+  }catch(error){panel.textContent='模拟未完成：'+error.message}finally{byId('calculate').disabled=false}
+});
+const states={HALTED:'已停机，等待对账',OFFLINE:'执行器离线',READY:'可提交',RECONCILIATION_REQUIRED:'等待对账',PENDING_VALIDATION:'待验证',VALIDATING:'验证中',RUNNING:'运行中',COMPLETED:'已完成',REJECTED:'已拒绝',FAILED:'失败',CANCELLED:'已取消'};
+let busy=false;
+async function refresh(){
+  try{
+    const cat=await api('catalog');
+    const state=cat.worker_state||cat.worker?.state||cat.state;
+    byId('health').textContent=cat.available?'队列可用。':'队列状态：'+(states[state]||'暂不可提交');
+    byId('replay').disabled=busy||!cat.available;
+    const value=await api('jobs');const list=byId('jobs');list.replaceChildren();
+    for(const job of value.jobs||[]){const li=document.createElement('li');li.textContent=`${job.submitted_at||''} · ${states[job.state]||job.state} · ${job.id}`;list.append(li)}
+  }catch(error){byId('replay').disabled=true;byId('health').textContent='研究队列读取失败：'+error.message}
+}
+byId('replay').onclick=async()=>{
+  busy=true;byId('replay').disabled=true;
+  try{const value=await api('jobs',{});byId('replay-status').textContent='已提交重放 '+value.job.id}
+  catch(error){byId('replay-status').textContent='提交结果：'+error.message}finally{busy=false;await refresh()}
+};
+refresh();setInterval(()=>{if(!document.hidden&&!busy)refresh()},30000);
+</script></body></html>

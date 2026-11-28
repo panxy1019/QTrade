@@ -129,7 +129,9 @@ def gateway(caddy, accounts, upstream, domain=HOST, **options):
             deadline = time.monotonic() + 8
             while time.monotonic() < deadline and process.poll() is None:
                 try:
-                    if request(port, host=f"127.0.0.1:{port}", edge_https=False)[0] == 401:
+                    if request(
+                        port, "/_qtrade/logout", host=f"127.0.0.1:{port}", edge_https=False
+                    )[0] == 401:
                         break
                 except OSError:
                     time.sleep(0.05)

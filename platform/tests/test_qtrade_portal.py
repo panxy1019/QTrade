@@ -93,3 +93,41 @@ def test_portal_keeps_original_cookie_scopes_and_checks_browser_origin(tmp_path,
             assert call(port, "/api/personal-research/login", "POST", Origin=f"http://localhost:{port}",
                         Cookie=both) == (200, (portal.PERSONAL[1] + "|" + personal_cookie + "=personal").encode())
             assert call(port, "/dashboards/top20/api/status", "POST", Origin=f"http://localhost:{port}")[0] == 405
+
+
+def test_desktop_bookmark_redirect_only_changes_opted_in_html(tmp_path, monkeypatch):
+    index = b"<html><head></head><body>QTrade</body></html>"
+    asset = tmp_path / "assets" / "active.js"
+    asset.parent.mkdir()
+    asset.write_bytes(b"window.example = true")
+    (tmp_path / "index.html").write_bytes(index)
+    top20 = b"<head></head><body><script>fetch('/api/status');fetch('/api/profitability')</script></body>"
+    personal = b'<head></head><body><script src="/assets/personal.js"></script></body>'
+    with (
+        serve(OriginalPage, original_index=index) as main_port,
+        serve(OriginalPage, original_index=top20) as top_port,
+        serve(OriginalPage, original_index=personal) as personal_port,
+    ):
+        monkeypatch.setattr(portal, "MAIN", (main_port, portal.MAIN[1], portal.MAIN[2]))
+        monkeypatch.setattr(portal, "TOP20", (top_port, portal.TOP20[1], None))
+        monkeypatch.setattr(portal, "PERSONAL", (personal_port, portal.PERSONAL[1], portal.PERSONAL[2]))
+        with (
+            serve(portal.PortalHandler, static_root=tmp_path) as old_port,
+            serve(portal.PortalHandler, static_root=tmp_path, desktop_dashboard_port=18141) as new_port,
+        ):
+            assert call(old_port, "/") == (200, index)
+            for host in ("localhost:8140", "127.0.0.1:8140"):
+                for path, destination in (
+                    ("/", b"/dashboards/"),
+                    ("/index.html", b"/dashboards/"),
+                    ("/dashboards/top20/", b"/dashboards/#top20"),
+                    ("/dashboards/personal/", b"/dashboards/#personal"),
+                ):
+                    code, body = call(new_port, path, Host=host)
+                    assert code == 200 and b'qtrade-desktop-bookmark' in body
+                    assert b'":18141' + destination + b'"' in body
+                    assert (b"!here.hash" in body) == (path in {"/", "/index.html"})
+                    assert call(new_port, path, "HEAD", Host=host) == (200, b"")
+                assert call(new_port, "/api/data-service", Host=host) == (200, b"/api/data-service|")
+                assert call(new_port, "/dashboards/top20/api/status", Host=host) == (200, b"/api/status|")
+                assert call(new_port, "/assets/active.js", Host=host) == (200, b"window.example = true")

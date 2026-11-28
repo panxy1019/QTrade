@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QTrade · 模拟收益</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #132a32; --muted: #536b74; --surface: #fff; --wash: #f5f7f8;
+    --border: #e1e7e9; --header: #102d35; --teal: #047367; --red: #aa3c36; --gold: #95611b;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--wash); color: var(--ink); font: 15px 'DM Sans', 'Microsoft YaHei', sans-serif; }
+  :focus-visible { outline: 2px solid #23a695; outline-offset: 3px; }
+  header { background: var(--header); color: #fff; }
+  .frame { max-width: 1168px; margin: 0 auto; padding: 0 24px; }
+  .site-nav, .row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; }
+  .site-nav { min-height: 61px; border-bottom: 1px solid #36515a; }
+  .site-nav a { color: #d4e3e6; text-decoration: none; white-space: nowrap; }
+  .site-nav a:hover { color: #fff; text-decoration: underline; }
+  .site-nav .brand { font-size: 19px; font-weight: 700; color: #fff; letter-spacing: -.025em; }
+  .site-links { display: flex; gap: 22px; font-size: 14px; }
+  .heading { padding: 27px 0 30px; }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(25px, 4vw, 32px); font-weight: 650; letter-spacing: -.025em; }
+  .heading p { color: #bbd0d6; margin-top: 8px; line-height: 1.6; }
+  main.frame { padding-top: 24px; padding-bottom: 36px; }
+  .accounts, .chart-options { display: flex; flex-wrap: wrap; gap: 4px; }
+  .accounts { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 4px; }
+  .accounts a, .chart-options button, .refresh {
+    border: 0; border-radius: 7px; padding: 9px 13px; color: var(--muted); font: inherit;
+    text-decoration: none; white-space: nowrap; background: transparent;
+  }
+  .accounts a:hover, .chart-options button:hover, .refresh:hover { background: #edf4f3; color: var(--teal); }
+  .accounts a[aria-current], .chart-options button[aria-pressed="true"] { color: #09635a; background: #e4f2ef; font-weight: 700; }
+  .refresh { cursor: pointer; border: 1px solid var(--border); background: var(--surface); }
+  .status-line { margin: 16px 0; font-size: 14px; }
+  .status { color: var(--teal); font-weight: 650; }
+  .status[data-tone="pending"], .message { color: var(--gold); }
+  .status[data-tone="halted"] { color: var(--red); }
+  .message { line-height: 1.6; margin-bottom: 14px; }
+  .message:empty { display: none; }
+  .muted, .label, .caption { color: var(--muted); }
+  .summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .card, .panel { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .card { min-height: 114px; padding: 17px 18px; }
+  .label, .caption { font-size: 13px; }
+  .caption { margin-top: 5px; line-height: 1.5; }
+  .value { margin-top: 8px; font-size: clamp(21px, 3vw, 29px); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .up { color: var(--teal); }
+  .down { color: var(--red); }
+  .panel { margin-top: 18px; padding: 22px; }
+  .panel > .row { margin-bottom: 14px; }
+  h2 { font-size: 17px; font-weight: 700; }
+  h3 { font-size: 15px; font-weight: 700; margin-top: 18px; }
+  .chart-options button { cursor: pointer; font-size: 13px; padding: 6px 10px; }
+  .helper { font-size: 14px; line-height: 1.65; }
+  canvas { display: block; width: 100%; height: 245px; }
+  .legend { display: flex; gap: 10px 18px; flex-wrap: wrap; margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend span::before { content: ''; display: inline-block; width: 14px; height: 3px; border-radius: 4px; background: var(--teal); }
+  .legend .benchmark::before { background: var(--gold); }
+  .details { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 18px; margin: 0; }
+  .details dt { color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .details dd { margin: 4px 0 0; font-weight: 650; overflow-wrap: anywhere; }
+  .secondary-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 18px; }
+  .benchmark-box .details { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 12px 0 8px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { padding: 10px 14px 10px 0; border-bottom: 1px solid #edf0f1; text-align: right; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; }
+  th:first-child, td:first-child { text-align: left; }
+  th:last-child, td:last-child { padding-right: 0; }
+  tbody tr:last-child > td { border-bottom: 0; }
+  .table-scroll { overflow-x: auto; }
+  .panel .helper + .table-scroll { margin-top: 8px; }
+  .cohort { margin: 4px 0; line-height: 1.65; }
+  .select-label { display: flex; align-items: center; gap: 8px; }
+  select { padding: 7px 9px; border: 1px solid #cad5d9; border-radius: 6px; background: #fff; color: inherit; font: inherit; }
+  footer { color: var(--muted); line-height: 1.7; margin-top: 20px; font-size: 13px; }
+  @media (max-width: 720px) {
+    .summary, .details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .secondary-grid { grid-template-columns: 1fr; gap: 0; }
+  }
+  @media (max-width: 480px) {
+    .frame { padding-left: 14px; padding-right: 14px; }
+    .site-links { gap: 13px; }
+    main.frame { padding-top: 16px; }
+    .card { min-height: 105px; padding: 13px 12px; }
+    .panel { padding: 16px; margin-top: 13px; }
+    .summary { gap: 8px; }
+    .accounts a, .refresh { padding: 8px 9px; }
+    .status-line { margin: 12px 0; }
+    canvas { height: 215px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="frame">
+    <nav class="site-nav" aria-label="QTrade 导航">
+      <a class="brand" href="/" aria-label="QTrade 主入口">QTrade</a>
+      <div class="site-links"><a href="/#/data">行情</a><a href="/research/personal/">个人研究</a></div>
+    </nav>
+    <div class="heading">
+      <h1>模拟收益</h1>
+      <p id="account-description">Top20 · 主板股票池 · 100 万元虚拟资金</p>
+    </div>
+  </div>
+</header>
+<main class="frame">
+  <div class="row">
+    <nav class="accounts" aria-label="模拟账户">
+      <a href="#top20" data-account="top20" aria-current="page">Top20</a>
+      <a href="#personal" data-account="p4">P4</a>
+      <a href="#c0" data-account="c0">P3 / C0</a>
+    </nav>
+    <button type="button" id="refresh" class="refresh">刷新</button>
+  </div>
+  <div class="row status-line" aria-live="polite">
+    <p id="state" class="status">正在读取 Top20</p><p id="updated" class="muted"></p>
+  </div>
+  <p id="error" class="message" role="status"></p>
+
+  <section class="summary" aria-label="账户收益概览">
+    <div class="card"><div class="label" id="nav-label">账户净值 / 元</div><div class="value" id="nav">—</div><p class="caption" id="nav-asof"></p></div>
+    <div class="card"><div class="label">累计净损益 / 元</div><div class="value" id="net-pnl">—</div><p class="caption" id="return">累计收益率 —</p></div>
+    <div class="card"><div class="label">最大回撤</div><div class="value" id="drawdown">—</div><p class="caption" id="sessions"></p></div>
+    <div class="card"><div class="label">累计交易费用 / 元</div><div class="value" id="fees">—</div><p class="caption" id="fills">累计模拟成交 —</p></div>
+  </section>
+
+  <section class="panel" aria-labelledby="series-heading">
+    <div class="row">
+      <h2 id="series-heading">已结算会话走势</h2>
+      <div class="chart-options" role="group" aria-label="收益图指标">
+        <button type="button" data-chart="netReturn" aria-pressed="false">累计收益率</button>
+        <button type="button" data-chart="nav" aria-pressed="true">净值</button>
+        <button type="button" data-chart="drawdown" aria-pressed="false">回撤</button>
+      </div>
+    </div>
+    <div id="legend" class="legend" hidden><span id="account-key">账户</span><span id="benchmark-key" class="benchmark" hidden>费用后基准</span></div>
+    <p id="chart-note" class="helper muted">等待已确认的结算数据。</p>
+    <canvas id="chart" role="img" aria-label="已结算会话净值走势" hidden>逐会话数字见收益明细。</canvas>
+  </section>
+
+  <section class="panel" aria-labelledby="account-heading">
+    <div class="row"><h2 id="account-heading">账户与结算</h2><span id="settlement-note" class="helper muted"></span></div>
+    <dl class="details">
+      <div><dt>最近结算损益 / 元</dt><dd id="daily-pnl">—</dd></div>
+      <div><dt>现金 / 元</dt><dd id="cash">—</dd></div>
+      <div><dt>首个执行日</dt><dd id="first">—</dd></div>
+      <div><dt>下一会话</dt><dd id="next">—</dd></div>
+      <div><dt>盘前目标</dt><dd id="target">—</dd></div>
+      <div><dt>行情日期</dt><dd id="source-day">—</dd></div>
+      <div><dt>股票池</dt><dd id="universe">—</dd></div>
+      <div><dt>模型训练截至</dt><dd id="train-end">—</dd></div>
+    </dl>
+  </section>
+
+  <div class="secondary-grid">
+    <section class="panel benchmark-box" aria-labelledby="benchmark-heading">
+      <h2 id="benchmark-heading">成本后比较</h2>
+      <dl class="details">
+        <div><dt>股票价格贡献 / 元</dt><dd id="price-pnl">—</dd></div>
+        <div><dt>ETF 费用后收益</dt><dd id="net-benchmark">—</dd></div>
+        <div><dt>相对费用后基准</dt><dd id="net-excess">—</dd></div>
+        <div><dt>ETF 累计费用 / 元</dt><dd id="benchmark-fees">—</dd></div>
+        <div id="price-reference"><dt>80% 沪深300ETF 价格参考（未扣费）</dt><dd id="benchmark">—</dd></div>
+        <div id="price-excess"><dt>相对价格参考</dt><dd id="excess">—</dd></div>
+      </dl>
+      <p id="benchmark-state" class="helper muted"></p>
+      <p id="benchmark-contract" class="caption"></p>
+    </section>
+    <section class="panel" aria-labelledby="holdings-heading">
+      <div class="row"><h2 id="holdings-heading">当前持仓</h2><span id="holdings-count" class="muted"></span></div>
+      <p id="holdings-empty" class="helper muted">持仓待发布。</p>
+      <div id="holdings-table" class="table-scroll" tabindex="0" aria-label="持仓明细，可横向滚动" hidden>
+        <table><thead><tr><th scope="col">证券</th><th scope="col">股数</th><th scope="col">市值 / 元</th></tr></thead><tbody id="positions"></tbody></table>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="details-heading">
+    <div class="row"><h2 id="details-heading">逐会话收益明细</h2><p id="profitability-state" class="helper muted">等待收益资料。</p></div>
+    <div class="table-scroll" tabindex="0" aria-label="逐会话收益明细，可横向滚动" id="daily-table" hidden>
+      <table id="daily-attribution">
+        <thead><tr><th scope="col">会话</th><th scope="col">结算净值 / 元</th><th scope="col">净损益 / 元</th><th scope="col">累计收益率</th><th scope="col">回撤</th><th scope="col">原持仓价格损益 / 元</th><th scope="col">交易价格差 / 元</th><th scope="col">费用 / 元</th><th scope="col">成交</th><th scope="col">对账</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" id="session-detail" aria-labelledby="session-heading" hidden>
+    <div class="row">
+      <h2 id="session-heading">单股贡献与执行</h2>
+      <label class="select-label" for="attribution-session">归因会话 <select id="attribution-session"></select></label>
+    </div>
+    <p id="execution-summary" class="helper muted"></p>
+    <p id="cohort-summary" class="cohort"></p>
+    <div class="table-scroll" tabindex="0" aria-label="单股贡献明细，可横向滚动">
+      <table><thead><tr><th scope="col">证券</th><th scope="col">期初股数</th><th scope="col">期末股数</th><th scope="col">持有会话</th><th scope="col">原持仓价格损益 / 元</th><th scope="col">交易价格差 / 元</th><th scope="col">费用 / 元</th><th scope="col">净损益 / 元</th></tr></thead><tbody id="security-contribution"></tbody></table>
+    </div>
+    <div id="execution-differences" hidden>
+      <h3>目标与实际持仓差异</h3>
+      <div class="table-scroll" tabindex="0" aria-label="持仓差异明细，可横向滚动">
+        <table><thead><tr><th scope="col">证券</th><th scope="col">目标股数</th><th scope="col">实际股数</th><th scope="col">股数差异</th><th scope="col">受阻原因</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+    <p id="coverage-summary" class="caption"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="review-heading">
+    <div class="row"><h2 id="review-heading">五会话复核</h2></div>
+    <p id="review" class="helper muted">等待复核资料。</p>
+    <div class="table-scroll" tabindex="0" aria-label="五会话复核表，可横向滚动" id="reviews-table" hidden>
+      <table><thead><tr><th scope="col">会话区间</th><th scope="col">进度</th><th scope="col">净损益 / 元</th><th scope="col">价格贡献 / 元</th><th scope="col">费用 / 元</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+  <footer id="account-footer"></footer>
+</main>
+<script>
+  const accounts = {
+    top20: { name: 'Top20', limit: 20, description: 'Top20 · 主板股票池 · 100 万元虚拟资金',
+      footer: '按已观测行情冻结下一会话目标，结算使用真实开盘价。目标仓位 80%，每 5 会话调仓，n_drop=2。模拟双边佣金 8bp、卖出另加税 5bp、最低佣金 5 元，额外滑点 0。历史 PIT 尚未认证。' },
+    p4: { name: 'P4', limit: 20, description: 'P4 · M4 / S1 / MA60 · 3 万元虚拟资金',
+      footer: 'P4 的模拟收益和风险指标取自独立账本的已确认会话。' },
+    c0: { name: 'P3 / C0', limit: null, description: 'P3 / C0 · C0 / S0 · 3 万元虚拟资金',
+      footer: 'C0 的模拟收益和风险指标取自独立账本的已确认会话。' }
+  };
+  const stateLabels = {
+    CREATED_WAITING_EXPLICIT_START: '账户已创建，等待人工启动',
+    WAITING_FIRST_SIGNAL: '等待首个盘前目标',
+    WAITING_NEXT_SIGNAL: '等待新行情生成下一目标',
+    WAITING_PROSPECTIVE_INTENT: '等待冻结下一会话目标',
+    WAITING_SESSION_MARKET_DATA: '盘前目标已冻结，等待真实行情',
+    WAITING_REAL_CLOSE: '等待真实收盘行情结算',
+    COLLECTING_ACTUAL_DAILY_DATA: '正在采集真实行情',
+    RETRYING_DATA_OR_ACCOUNT: '行情源正在重试',
+    PAPER_WINDOW_COMPLETE: '观察窗口已完成',
+    PAPER_MARK_ONLY: '已完成持仓估值',
+    LATE_MARK_ONLY_RECONCILED: '迟到行情已补估值',
+    SESSION_COMPLETE: '已结算',
+    COMPLETE: '已结算',
+    ACTIVE: '模拟账户已就绪',
+    RUNNING: '模拟账户观测中'
+  };
+  const benchmarkReasons = {
+    MISSING_PINNED_RAW_HFQ_BENCHMARK_DOCUMENT: '缺少与会话绑定的 ETF 原始行情',
+    UNKNOWN_BENCHMARK_OBSERVATION: 'ETF 行情观测待核对',
+    UNKNOWN_RAW_OR_HFQ_ROW: 'ETF 原始或复权行情缺失',
+    UNKNOWN_RAW_OR_HFQ_PRICE: 'ETF 价格观测缺失',
+    BENCHMARK_OUTSIDE_COMPLETED_PAPER_OBSERVATION_CLOCK: 'ETF 行情晚于账户观测窗口',
+    BENCHMARK_NOT_OBSERVED_TRADABLE: 'ETF 当日交易状态待核对',
+    UNKNOWN_ETF_ENTRY_VOLUME: 'ETF 成交量观测缺失',
+    INTRADAY_ADJUSTMENT_BASIS_CHANGE: 'ETF 当日复权口径变化',
+    ETF_CORPORATE_ACTION_REQUIRES_RECONCILIATION: 'ETF 公司行为待对账'
+  };
+  const chartLabels = { nav: '净值', netReturn: '累计收益率', drawdown: '回撤' };
+  const personalPath = '/dashboards/api/personal';
+  const top20Root = '/dashboards/top20/api/';
+  const shanghaiClock = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  });
+  const shanghaiCalendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' });
+  const moneyFormat = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const countFormat = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 });
+  const el = id => document.getElementById(id);
+  const all = selector => Array.from(document.querySelectorAll(selector));
+  const record = value => value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  const list = value => Array.isArray(value) ? value : [];
+  const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value ? value : null;
+  const set = (id, value) => { el(id).textContent = value ?? '—'; };
+  const decimal = value => {
+    if (typeof value === 'string' && /^-?\d+(?:\.\d+)?$/.test(value)) value = Number(value);
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  };
+  const money = value => decimal(value) === null ? '—' : moneyFormat.format(decimal(value));
+  const percent = value => decimal(value) === null ? '—' : (100 * decimal(value)).toFixed(2) + '%';
+  const points = value => decimal(value) === null ? '—' : (100 * decimal(value)).toFixed(2) + ' 个百分点';
+  const count = value => Number.isSafeInteger(decimal(value)) ? countFormat.format(decimal(value)) : '—';
+  const clock = value => typeof value === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+    && Number.isFinite(Date.parse(value)) ? new Date(value) : null;
+  const field = (value, source, key) => value && Object.hasOwn(value, key) ? value[key] : source?.[key];
+
+  let activeAccount;
+  let request;
+  let current;
+  let chartMode = 'nav';
+  let attributionDays = [];
+
+  function accountFromHash(hash) {
+    if (hash === '#personal' || hash === '#p4') return 'p4';
+    if (hash === '#c0' || hash === '#p3') return 'c0';
+    return 'top20';
+  }
+
+  function tableRow(body, values) {
+    const row = body.insertRow();
+    for (const value of values) row.insertCell().textContent = value ?? '—';
+  }
+
+  function signedMoney(id, value) {
+    const number = decimal(value);
+    set(id, number !== null && number > 0 ? '+' + money(number) : money(number));
+    el(id).classList.toggle('up', number !== null && number > 0);
+    el(id).classList.toggle('down', number !== null && number < 0);
+  }
+
+  function top20Document(value, schema) {
+    return record(value) && value.schema_version === schema && typeof value.account_id === 'string'
+      && value.live_trading_enabled === false && value.broker_orders_enabled === false ? value : null;
+  }
+
+  function top20Model(statusResponse, reportResponse) {
+    const status = top20Document(statusResponse, 'qtrade.top20-paper-status.v1');
+    let report = top20Document(reportResponse, 'qtrade.paper-profitability.v1');
+    const mismatched = status && report && (
+      status.account_id !== report.account_id || status.last_session !== report.last_session
+      || status.completed_sessions !== report.completed_sessions
+    );
+    if (mismatched) report = null;
+    const holdings = record(status?.holdings);
+    return {
+      status, report, series: Array.isArray(status?.equity) ? status.equity : report?.daily,
+      holdings: holdings ? Object.entries(holdings).map(([instrument, quantity]) => ({ instrument, quantity })) : null,
+      unavailable: !status ? '账户状态暂不可用。' : '',
+      reportNotice: mismatched ? '账户状态与归因处于不同会话，等待同步。' : report ? '' : '收益归因暂不可用。'
+    };
+  }
+
+  function personalModel(value, key) {
+    const envelope = record(value);
+    const account = envelope?.schema_version === 'qtrade.public-personal-paper.v1'
+      && envelope.mode === 'PAPER' && envelope.live_trading_enabled === false && envelope.broker_orders_enabled === false
+      ? record(record(envelope.accounts)?.[key]) : null;
+    const status = record(account?.status);
+    if (!account || account.live_trading_enabled === true || account.broker_orders_enabled === true
+      || status?.live_trading_enabled !== false || status?.broker_orders_enabled !== false) {
+      return { unavailable: '该账户的收益快照暂不可用。' };
+    }
+    const report = record(account.profitability);
+    return { status, report, series: report?.account_series, holdings: account.holdings };
+  }
+
+  function knownStatus(status) {
+    if (!status) return { text: '账户状态暂不可用', tone: 'pending' };
+    const state = status.state;
+    if (status.operational_block || status.halted === true || /^(?:HALTED)|RECONCILIATION/.test(state)) {
+      return { text: '结算暂停，等待对账', tone: 'halted' };
+    }
+    const feed = status.source_phase;
+    if (/^WAITING_/.test(state) && (feed === 'RETRYING_DATA_OR_ACCOUNT' || feed === 'COLLECTING_ACTUAL_DAILY_DATA')) {
+      return { text: stateLabels[feed], tone: 'pending' };
+    }
+    return { text: Object.hasOwn(stateLabels, state) ? stateLabels[state] : '正在核对结算状态',
+      tone: /WAITING|COLLECTING|RETRYING/.test(state) ? 'pending' : '' };
+  }
+
+  function settledDayInfo(status, day, latest) {
+    if (!day) return '';
+    const parts = ['已结算至 ' + day];
+    const observed = clock(latest?.observed_at ?? status?.last_settlement_observed_at);
+    if (observed && shanghaiCalendar.format(observed) > day) {
+      parts.push('迟到行情于 ' + shanghaiClock.format(observed) + ' 上海时间补算');
+    }
+    if (latest?.paper_status === 'PAPER_MARK_ONLY') parts.push('仅持仓估值');
+    return parts.join(' · ');
+  }
+
+  function seriesRows(model) {
+    const days = new Map();
+    const report = model?.report;
+    for (const point of list(model?.series)) {
+      const session = date(point?.session);
+      if (!session || days.has(session)) continue;
+      days.set(session, { ...point, session, nav: decimal(Object.hasOwn(point, 'nav_cny') ? point.nav_cny : point.closing_nav_cny),
+        netReturn: decimal(point.net_return), drawdown: decimal(point.drawdown) });
+    }
+    const rows = [...days.values()].sort((a, b) => a.session.localeCompare(b.session));
+    const initial = decimal(report?.initial_cash_cny);
+    const total = decimal(model?.status?.completed_sessions ?? report?.completed_sessions);
+    if (initial > 0 && rows.length === total && rows.every(row => row.nav !== null && row.nav >= 0)) {
+      let peak = initial;
+      for (const row of rows) {
+        peak = Math.max(peak, row.nav);
+        row.netReturn ??= row.nav / initial - 1;
+        row.drawdown ??= row.nav / peak - 1;
+      }
+    }
+    return rows;
+  }
+
+  const benchmarkObserved = state => state === 'OBSERVED_NET_BENCHMARK' || state === 'OBSERVED';
+
+  function renderChart() {
+    const canvas = el('chart');
+    const rows = seriesRows(current);
+    const benchmark = record(current?.report?.net_etf_benchmark);
+    const reference = new Map();
+    if (chartMode !== 'drawdown') {
+      const key = chartMode === 'nav' ? 'nav_cny' : 'net_return';
+      for (const point of list(benchmark?.series)) {
+        if (date(point?.session) && benchmarkObserved(point.state)) reference.set(point.session, decimal(point[key]));
+      }
+    }
+    const points = rows.map(row => ({ session: row.session, account: row[chartMode], benchmark: reference.get(row.session) ?? null }));
+    const visible = points.some(row => row.account !== null);
+    const hasBenchmark = visible && points.some(row => row.benchmark !== null);
+    canvas.hidden = !visible;
+    el('legend').hidden = !visible;
+    el('benchmark-key').hidden = !hasBenchmark;
+    el('chart-note').hidden = visible;
+    set('account-key', accounts[activeAccount].name);
+    set('chart-note', current?.loading ? '正在读取已确认的结算数据。' :
+      chartMode === 'nav' ? '暂无可绘制的已确认净值序列。' : '该指标的会话序列待发布或核对。');
+    for (const control of all('[data-chart]')) control.setAttribute('aria-pressed', String(control.dataset.chart === chartMode));
+    if (!visible) return;
+    canvas.setAttribute('aria-label', accounts[activeAccount].name + ' · ' + chartLabels[chartMode] + '走势，逐会话数据见明细');
+    drawChart(canvas, points, hasBenchmark);
+  }
+
+  function drawChart(canvas, points, hasBenchmark) {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const ratio = Math.min(window.devicePixelRatio || 1, 3);
+    if (width <= 0 || height <= 0) return;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.scale(ratio, ratio);
+    const format = chartMode === 'nav' ? money : percent;
+    const values = points.flatMap(row => [row.account, hasBenchmark ? row.benchmark : null]).filter(value => value !== null);
+    let low = Math.min(...values);
+    let high = Math.max(...values);
+    const baseline = chartMode === 'nav' ? decimal(current?.report?.initial_cash_cny) : 0;
+    if (baseline !== null) {
+      low = Math.min(low, baseline);
+      high = Math.max(high, baseline);
+    }
+    const minimumSpan = chartMode === 'nav' ? Math.max(Math.abs(high) * .001, 1) : .001;
+    const padding = Math.max((high - low) * .10, minimumSpan);
+    low -= padding;
+    high += padding;
+    ctx.font = '12px DM Sans, Microsoft YaHei, sans-serif';
+    ctx.fillStyle = '#536b74';
+    const labelWidth = Math.max(ctx.measureText(format(low)).width, ctx.measureText(format(high)).width);
+    const left = Math.min(Math.ceil(labelWidth) + 12, width / 2);
+    const right = width - 12;
+    const top = 12;
+    const floor = height - 30;
+    const x = i => points.length === 1 ? (left + right) / 2 : left + i / (points.length - 1) * (right - left);
+    const y = value => floor - (value - low) / (high - low) * (floor - top);
+
+    for (let i = 0; i <= 4; i++) {
+      const value = low + i / 4 * (high - low);
+      const lineY = y(value);
+      ctx.beginPath();
+      ctx.strokeStyle = '#e4ebed';
+      ctx.lineWidth = 1;
+      ctx.moveTo(left, lineY);
+      ctx.lineTo(right, lineY);
+      ctx.stroke();
+      ctx.textAlign = 'right';
+      ctx.fillText(format(value), left - 8, lineY + 4);
+    }
+
+    function line(key, color) {
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      let connected = false;
+      points.forEach((row, index) => {
+        const value = row[key];
+        if (value === null) { connected = false; return; }
+        if (connected) ctx.lineTo(x(index), y(value));
+        else ctx.moveTo(x(index), y(value));
+        connected = true;
+      });
+      ctx.stroke();
+      points.forEach((row, index) => {
+        if (row[key] === null) return;
+        ctx.beginPath();
+        ctx.arc(x(index), y(row[key]), points.length === 1 ? 4 : 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+    if (hasBenchmark) line('benchmark', '#95611b');
+    line('account', '#047367');
+
+    ctx.fillStyle = '#536b74';
+    ctx.textAlign = points.length === 1 ? 'center' : 'left';
+    ctx.fillText(points[0].session, x(0), height - 9);
+    if (points.length > 1) {
+      ctx.textAlign = 'right';
+      ctx.fillText(points.at(-1).session, right, height - 9);
+    }
+  }
+
+  function renderHoldings(holdings, stockValue, uncertain) {
+    const rows = list(holdings).filter(row => typeof row?.instrument === 'string'
+      && Number.isSafeInteger(decimal(row.quantity)) && decimal(row.quantity) > 0);
+    const body = el('positions');
+    body.replaceChildren();
+    for (const row of rows) tableRow(body, [row.instrument, count(row.quantity), money(uncertain ? null : row.market_value_cny)]);
+    el('holdings-table').hidden = !rows.length;
+    el('holdings-empty').hidden = !!rows.length;
+    set('holdings-heading', uncertain ? '最近确认持仓' : '当前持仓');
+    const summary = [];
+    if (Array.isArray(holdings)) summary.push(count(rows.length) + ' 只');
+    if (!uncertain && decimal(stockValue) !== null) summary.push('市值 ' + money(stockValue) + ' 元');
+    set('holdings-count', summary.join(' · '));
+    set('holdings-empty', Array.isArray(holdings) && !holdings.length ? '所示会话持仓为空。' : '持仓明细待核对。');
+  }
+
+  function renderBenchmark(status, report) {
+    const benchmark = record(report?.net_etf_benchmark);
+    const available = benchmark && benchmarkObserved(benchmark.state) && decimal(benchmark.net_return) !== null;
+    const unknownDay = list(benchmark?.series).find(day => day?.state === 'UNKNOWN');
+    const reason = Object.hasOwn(benchmarkReasons, unknownDay?.reason) ? benchmarkReasons[unknownDay.reason] : null;
+    const isTop20 = activeAccount === 'top20';
+    el('price-reference').hidden = !isTop20;
+    el('price-excess').hidden = !isTop20;
+    set('benchmark', percent(status?.etf_price_reference_return));
+    set('excess', points(status?.excess_to_etf_price_reference));
+    set('price-pnl', money(report?.price_pnl_cny));
+    set('net-benchmark', available ? percent(benchmark.net_return) : '—');
+    set('net-excess', available ? points(report.excess_to_net_etf) : '—');
+    set('benchmark-fees', available ? money(benchmark.fees_cny) : '—');
+    const contract = record(benchmark?.contract);
+    const name = /510300$/.test(contract?.instrument) ? '沪深300ETF' : 'ETF';
+    set('benchmark-state', available ? name + '基准已按已发布会话扣费计算。'
+      : benchmark ? '费用后基准待核对。' + (reason ? reason + '。' : '') : '费用后基准待发布。');
+    const terms = [];
+    if (decimal(contract?.initial_cash_fraction) !== null) terms.push('首次投入 ' + percent(contract.initial_cash_fraction));
+    if (decimal(contract?.commission_rate) !== null) terms.push('佣金 ' + (decimal(contract.commission_rate) * 10000).toFixed(1) + 'bp');
+    if (decimal(contract?.minimum_commission_cny) !== null) terms.push('最低 ' + money(contract.minimum_commission_cny) + ' 元');
+    if (decimal(contract?.lot_size) !== null) terms.push('整手 ' + count(contract.lot_size) + ' 份');
+    set('benchmark-contract', terms.join(' · '));
+  }
+
+  function renderSessionDetail() {
+    const day = attributionDays.find(row => row.session === el('attribution-session').value);
+    el('session-detail').hidden = !day;
+    if (!day) {
+      el('security-contribution').replaceChildren();
+      el('execution-differences').querySelector('tbody').replaceChildren();
+      for (const id of ['execution-summary', 'cohort-summary', 'coverage-summary']) set(id, '');
+      return;
+    }
+    const execution = record(day.execution) ?? {};
+    const cohort = record(day.cohort_net_pnl_cny) ?? {};
+    set('execution-summary', [
+      '交易意图 ' + count(execution.order_intent_count) + ' 笔',
+      '委托 ' + count(execution.submitted_order_count) + ' 笔',
+      '成交 ' + count(execution.fill_count) + ' 笔',
+      '拒单 ' + count(execution.rejected_order_count) + ' 笔',
+      '未完全成交 ' + count(execution.unfilled_or_partial_order_count) + ' 笔',
+      '受阻交易意图 ' + count(execution.blocked_intent_count) + ' 笔'
+    ].join(' · '));
+    set('cohort-summary', '新建持仓净贡献 ' + money(cohort.NEW_ENTRY) + ' 元 · 期初持仓净贡献 ' + money(cohort.RETAINED) + ' 元');
+
+    const securityBody = el('security-contribution');
+    securityBody.replaceChildren();
+    for (const item of list(day.securities).filter(record)) {
+      const exited = decimal(item.closing_quantity) === 0 && decimal(item.opening_quantity) > 0;
+      const age = exited ? item.holding_age_before_sessions : item.holding_age_after_sessions;
+      tableRow(securityBody, [item.symbol, count(item.opening_quantity), count(item.closing_quantity),
+        count(age) + (exited ? '（已退出）' : ''), money(item.holding_price_pnl_cny),
+        money(item.trade_price_pnl_cny), money(item.fees_cny), money(item.net_pnl_cny)]);
+    }
+    const differences = el('execution-differences').querySelector('tbody');
+    differences.replaceChildren();
+    const blocked = record(execution.blocked) ?? {};
+    for (const item of list(execution.target_vs_actual).filter(record)) {
+      if (decimal(item.difference_quantity) === 0 && !Object.hasOwn(blocked, item.symbol)) continue;
+      const reason = blocked[item.symbol];
+      tableRow(differences, [item.symbol, count(item.desired_quantity), count(item.actual_quantity),
+        count(item.difference_quantity), typeof reason === 'string' ? reason : reason ? JSON.stringify(reason) : '—']);
+    }
+    el('execution-differences').hidden = !differences.rows.length;
+    const coverage = record(day.coverage);
+    set('coverage-summary', coverage ? [
+      '池内未知行情 ' + count(coverage.unknown_universe_count) + ' 只',
+      '冻结候选中未知 ' + count(coverage.unknown_frozen_candidate_symbols?.length) + ' 只',
+      '期初持仓中未知 ' + count(coverage.unknown_held_symbols?.length) + ' 只'
+    ].join(' · ') : '');
+  }
+
+  function dailyPnl(day) {
+    if (day && Object.hasOwn(day, 'net_pnl_cny')) return day.net_pnl_cny;
+    const opening = decimal(day?.opening_nav_cny);
+    const closing = decimal(day?.nav_cny);
+    return opening !== null && closing !== null ? closing - opening : null;
+  }
+
+  function renderAttribution(report, model) {
+    const details = list(report?.daily).filter(row => date(row?.session));
+    const body = el('daily-attribution').querySelector('tbody');
+    body.replaceChildren();
+    const series = seriesRows(model);
+    const rows = details.length ? details : series;
+    const chartByDay = new Map(series.map(row => [row.session, row]));
+    for (const day of [...rows].reverse()) {
+      const chartRow = chartByDay.get(day.session);
+      const reconciliation = day.state === 'RECONCILED' ? '已对账' : day.state === 'UNKNOWN_OR_UNRECONCILED' ? '待核对' : '—';
+      tableRow(body, [day.session, money(day.closing_nav_cny ?? day.nav_cny), money(dailyPnl(day)),
+        percent(chartRow?.netReturn), percent(chartRow?.drawdown), money(day.holding_price_pnl_cny), money(day.trade_price_pnl_cny), money(day.fees_cny),
+        count(day.execution?.fill_count ?? day.fill_count), reconciliation]);
+    }
+    el('daily-table').hidden = !body.rows.length;
+    const notice = model.reportNotice || (report?.state === 'RECONCILED' ? '按已完成会话的账本核对'
+      : report?.state === 'UNKNOWN_OR_UNRECONCILED' ? '部分收益观测待核对'
+      : rows.length ? '已发布的会话数据' : '等待已确认的会话数据');
+    set('profitability-state', notice);
+    const selector = el('attribution-session');
+    const previous = selector.value;
+    attributionDays = details.filter(row => record(row.execution) || list(row.securities).length);
+    selector.replaceChildren();
+    for (const day of attributionDays) {
+      const option = document.createElement('option');
+      option.value = option.textContent = day.session;
+      selector.append(option);
+    }
+    selector.value = attributionDays.some(row => row.session === previous) ? previous : attributionDays.at(-1)?.session ?? '';
+    renderSessionDetail();
+  }
+
+  function renderReviews(status, report) {
+    const body = el('reviews-table').querySelector('tbody');
+    body.replaceChildren();
+    for (const review of list(report?.five_session_reviews)) {
+      if (!date(review?.first_session) || !date(review.last_session)) continue;
+      tableRow(body, [review.first_session + ' 至 ' + review.last_session, count(review.sessions) + ' / 5 会话',
+        money(review.net_pnl_cny), money(review.price_pnl_cny), money(review.fees_cny)]);
+    }
+    el('reviews-table').hidden = !body.rows.length;
+    set('review', typeof status?.review === 'string' ? status.review
+      : body.rows.length ? '已按会话区间复核。' : '等待已发布的五会话复核。');
+  }
+
+  function render(model) {
+    current = model;
+    const status = model.status;
+    const report = model.report;
+    const account = accounts[activeAccount];
+    const last = date(field(status, report, 'last_session'));
+    const latest = list(report?.daily).find(row => row?.session === last) ?? seriesRows(model).find(row => row.session === last);
+    const isTop20 = activeAccount === 'top20';
+    const uncertain = status?.valuation_uncertain === true;
+    const updateClock = clock(status?.observed_at);
+    const state = model.loading ? { text: '正在读取 ' + account.name } : knownStatus(status);
+    set('state', state.text);
+    el('state').dataset.tone = state.tone ?? '';
+    set('updated', updateClock ? '状态更新 ' + shanghaiClock.format(updateClock) + ' 上海时间' : '');
+    set('error', [model.unavailable, status?.error ? '当前数据源暂不可用。' : null].filter(Boolean).join(' '));
+    set('account-description', account.description);
+    set('account-footer', account.footer);
+    const nav = isTop20 ? field(status, report, 'nav_cny') : report?.latest_nav_cny ?? status?.nav_cny;
+    const confirmed = status?.last_confirmed_nav_cny ?? nav;
+    set('nav-label', uncertain ? '最近确认净值 / 元' : '账户净值 / 元');
+    set('nav', money(uncertain ? confirmed : nav));
+    set('nav-asof', uncertain ? '当前估值待核对' + (last ? ' · 截至 ' + last : '') : last ? '已结算至 ' + last : '');
+    signedMoney('net-pnl', isTop20 ? status?.net_profit_cny ?? report?.net_pnl_cny : report?.net_pnl_cny);
+    set('return', '累计收益率 ' + percent(field(status, report, 'net_return')));
+    set('drawdown', percent(field(status, report, 'max_drawdown')));
+    set('fees', money(field(status, report, 'fees_cny')));
+    set('fills', '累计模拟成交 ' + count(field(status, report, 'simulated_fills')) + ' 笔');
+    const completed = decimal(field(status, report, 'completed_sessions'));
+    set('sessions', completed === null ? '结算会话 —' : account.limit
+      ? count(completed) + ' / ' + count(account.limit) + ' 会话' : '已结算 ' + count(completed) + ' 会话');
+    signedMoney('daily-pnl', last ? report?.today_pnl_cny ?? dailyPnl(latest) : null);
+    set('cash', money(field(status, report, 'cash_cny')));
+    set('first', date(field(status, report, 'first_session')));
+    set('next', date(status?.next_session));
+    set('target', status?.target_frozen === true ? '已在执行前冻结' : status?.target_frozen === false ? '待冻结' : '—');
+    set('source-day', date(status?.source_data_session));
+    set('universe', decimal(status?.universe_count) === null ? '—' : count(status.universe_count) + ' 只');
+    set('train-end', date(status?.model_train_end));
+    set('settlement-note', settledDayInfo(status, last, latest));
+    renderHoldings(model.holdings, field(status, report, 'stock_market_value_cny'), uncertain);
+    renderBenchmark(status, report);
+    renderAttribution(report, model);
+    renderReviews(status, report);
+    renderChart();
+  }
+
+  async function getJson(path, signal) {
+    const response = await fetch(path, { cache: 'no-store', headers: { Accept: 'application/json' }, signal });
+    if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) return null;
+    return response.json();
+  }
+
+  async function refresh() {
+    if (request) return;
+    const selected = activeAccount;
+    const controller = new AbortController();
+    request = controller;
+    el('refresh').disabled = true;
+    const timeout = setTimeout(() => controller.abort(), 18000);
+    const result = await (selected === 'top20'
+      ? Promise.allSettled([getJson(top20Root + 'status', controller.signal), getJson(top20Root + 'profitability', controller.signal)])
+      : Promise.allSettled([getJson(personalPath, controller.signal)]));
+    clearTimeout(timeout);
+    if (request !== controller) return;
+    request = null;
+    el('refresh').disabled = false;
+    const values = result.map(item => item.status === 'fulfilled' ? item.value : null);
+    render(selected === 'top20' ? top20Model(...values) : personalModel(values[0], selected));
+  }
+
+  function selectAccount() {
+    const account = accountFromHash(window.location.hash);
+    if (account === activeAccount) return;
+    request?.abort();
+    request = null;
+    activeAccount = account;
+    el('attribution-session').value = '';
+    for (const link of all('[data-account]')) {
+      if (link.dataset.account === account) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    render({ loading: true });
+    refresh();
+  }
+
+  el('attribution-session').addEventListener('change', renderSessionDetail);
+  el('refresh').addEventListener('click', refresh);
+  for (const control of all('[data-chart]')) control.addEventListener('click', () => {
+    chartMode = control.dataset.chart;
+    renderChart();
+  });
+  window.addEventListener('hashchange', selectAccount);
+  window.addEventListener('resize', renderChart);
+  selectAccount();
+  setInterval(refresh, 30000);
+</script>
+</body>
+</html>

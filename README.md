@@ -6,7 +6,7 @@ QTrade 是面向 A 股、场内 ETF 和指数的量化研究、历史回测和�
 | --- | --- |
 | [platform/](platform/README.md) | 通用研究工作台、数据管道、PAPER 控制面和 Top20 模拟策略运行入口 |
 | [personal/](personal/README.md) | 个人研究工作台、五股组合规则、P3/C0 与 P4 模拟研究及独立账本运行入口 |
-| [deploy/viewer-gateway/](deploy/viewer-gateway/README.md) | 只读看板入口，可配置主站和 Top20 免登录浏览；个人看板使用受邀账户 |
+| [deploy/viewer-gateway/](deploy/viewer-gateway/README.md) | 统一收益看板与个人模拟研究入口，支持公开浏览 Top20 和个人模拟账户 |
 | [运行逻辑](docs/platform.md) | 数据、研究、模拟和各服务之间的运行关系 |
 | [third-party/](third-party/README.md) | 上游许可原件和项目归属 |
 

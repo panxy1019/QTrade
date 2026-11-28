@@ -1,6 +1,6 @@
 # QTrade 看板网关
 
-此网关为现有 QTrade 主站和模拟账户提供 HTTPS 入口。默认所有内容需要受邀账户登录。公开浏览模式可开放主站与 Top20，个人看板和受限研究资料仍使用邀请凭据与原生会话。网关对外提供只读操作和受限的登录、退出请求。
+公开门户将 Top20、个人 P4 和个人 P3/C0 放在同一张可切换账户的收益看板。访客可以免登录查看已结算数据、持仓和运行个人模拟研究。默认受邀模式仍可用于私有部署。
 
 ## 配置
 
@@ -15,25 +15,23 @@ caddy run --adapter caddyfile --config /private/Caddyfile
 
 配置中的网关只监听回环地址。外层 HTTPS 提供方连接该回环监听，应保留已核准的外部 Host、正确设置 HTTPS 协议头并禁止客户端伪造转发信息。只有受信的 HTTPS 入口可发布在外部网络。
 
-## 公开浏览模式
+## 统一门户
 
-使用 `--public-readonly` 显式开放已核对的主页、生产静态资源、数据查询、研究目录及 Top20 看板。`public_reads.py` 在单独的回环端口处理公开 JSON。它从源站读取内容，省去 DATA 的文件元数据和 Top20 的内部账本及行情文件位置。经过校验的研究目录保持原始字节，任务、结果档案、个人数据和非 Top20 的账户仍依原授权访问。
-
-将投影服务保持运行后，用已经分配的 HTTPS 域名渲染并启动网关。
+在网关目录运行投影服务，再生成公开模式的 Caddy 配置。参数中的个人来源凭据为原个人服务已有的用户和密码 JSON 文件，仅位于运行主机的私有目录。浏览器使用公开接口，服务端通过原生会话读取相应账本。
 
 ```sh
-python -B public_reads.py --listen-port 18142 --upstream-port 8140
+python -B public_reads.py --listen-port 18142 --upstream-port 8140 --personal-credentials /private/personal-reader.json
 ```
 
 ```sh
-python -B render_gateway.py --accounts /private/viewers.json --output /private/Caddyfile --public-host view.example.com --listen-port 18141 --upstream-port 8140 --public-readonly --public-json-port 18142
+python render_gateway.py --accounts /private/viewers.json --output /private/Caddyfile --public-host view.example.com --listen-port 18141 --upstream-port 8140 --public-readonly --public-json-port 18142
 caddy validate --adapter caddyfile --config /private/Caddyfile
 caddy run --adapter caddyfile --config /private/Caddyfile
 ```
 
-普通浏览使用 `/`、`/#/data` 和 `/dashboards/top20/`。进入 `/dashboards/personal/` 会引导到 `/?access=invited`，登录后回到个人看板。入口登录有效时，研究与个人会话继续按原先的要求验证。
+打开站点根地址或 `/dashboards/`，选择 Top20、个人 P4 或 P3/C0。原两个看板链接进入相应账户页。行情仍在 `/#/data`。账户页使用各自最近确认的交易日，尚未结算的会话保留缺值。
 
-以匿名浏览器验证主页、数据状态和 Top20 可以打开。匿名请求个人接口、研究任务、历史模型结果或私有模拟账户时收到 401。网关拒绝研究提交、账户控制和订单修改。源站当前无法提供的部分数据查询沿用其可用状态。
+从看板进入 `/research/personal/` 可直接提交持仓价格压力测试，结果由该账户已结算净值、股票市值及选定涨跌幅计算。该任务不修改账本。原生冻结策略重放的提交取决于其执行器和队列状态，研究任务按访客浏览器隔离。原生个人 API、研究档案及交易写操作沿用原有访问边界。
 
 ## 查看者管理与验收
 
@@ -44,7 +42,6 @@ caddy run --adapter caddyfile --config /private/Caddyfile
 默认模式和公开模式的独立复现命令在本目录执行。`QTRADE_CADDY` 可指向已核验的 Caddy 可执行文件。
 
 ```sh
-python -B -m unittest -v test_gateway test_public_reads
+python -B -m unittest discover -v
+node --test dashboard.test.mjs
 ```
-
-2026 年 11 月 28 日使用 Caddy 2.11.9 完成 19 项独立回归。通过隔离 HTTPS 访问实际源站时，Chrome 渲染了主站、数据页和 Top20，三者均未弹出登录框。浏览器进入个人看板时只收到一次邀请登录挑战，随后读取原生个人会话。实际源站的证券与行情查询当前返回 503，DATA 状态和合格数据尾日仍可查看。

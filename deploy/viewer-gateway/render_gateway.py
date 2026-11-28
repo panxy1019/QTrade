@@ -17,6 +17,7 @@ NATIVE_SESSIONS = (
     "/api/personal-research/login",
     "/api/personal-research/logout",
 )
+PUBLIC_STUDY_SUBMISSIONS = ("/research/personal/api/jobs", "/research/personal/api/scenarios")
 USER = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
 BCRYPT = re.compile(r"\$2[aby]\$1[0-4]\$[./A-Za-z0-9]{53}")
 DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
@@ -117,11 +118,10 @@ def render_gateway(
         "UPSTREAM_PORT": str(upstream),
         "PUBLIC_HOST": public_host,
         "PUBLIC_MODE": "true" if public_readonly else "false",
-        "PUBLIC_ENTRY": "\t\troute @public_https {\n\t\t\timport public_readonly\n\t\t}"
-        if public_readonly
-        else "",
+        "PUBLIC_ENTRY": "\t\timport public_readonly" if public_readonly else "",
         "PUBLIC_JSON_ROUTES": ", ".join(map(json.dumps, PUBLIC_JSON_ROUTES)),
         "PUBLIC_JSON_PORT": str(public_json_port),
+        "PUBLIC_STUDY_SUBMISSIONS": ", ".join(map(json.dumps, PUBLIC_STUDY_SUBMISSIONS)),
         "ALLOWED_HOSTS": ", ".join(map(json.dumps, allowed_hosts)),
         "NATIVE_SESSIONS": ", ".join(map(json.dumps, NATIVE_SESSIONS)),
         "ACCOUNTS": "\n".join(
@@ -145,7 +145,7 @@ def main() -> None:
     parser.add_argument(
         "--public-readonly",
         action="store_true",
-        help="enable the public viewing routes",
+        help="enable public viewing and the approved simulation research routes",
     )
     parser.add_argument("--public-json-port", type=int, default=18142)
     parser.add_argument(

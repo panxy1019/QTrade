@@ -26,6 +26,15 @@ from test_gateway import (
 CATALOG = "/api/research/general"
 SESSION = "/api/research/session"
 DATA_SECURITIES = "/api/research/data/securities"
+DASHBOARD = "/dashboards/"
+PERSONAL_METRICS = "/dashboards/api/personal"
+STUDY_PAGE = "/research/personal/"
+STUDY_CATALOG = "/research/personal/api/catalog"
+STUDY_JOBS = "/research/personal/api/jobs"
+STUDY_JOB = STUDY_JOBS + "/" + "a" * 32
+STUDY_SCENARIOS = "/research/personal/api/scenarios"
+GUEST_COOKIE = "qtrade_public_paper_research"
+GUEST_TAG = f"{GUEST_COOKIE}={'d' * 64}"
 SIMULATION = {"live_trading_enabled": False, "broker_orders_enabled": False}
 CATALOG_RAW = (
     b'{ "schema_version": "qtrade.general-research-catalog.v1",\n'
@@ -88,6 +97,60 @@ class ProjectedOrigin(OriginPortal):
         self.wfile.write(raw)
 
 
+def viewer_projection(upstream):
+    class Projection(handler(upstream)):
+        def study_or_page(self):
+            raw = json.dumps(
+                {
+                    "path": self.path,
+                    "method": self.command,
+                    "projection": True,
+                    "cookie": self.headers.get("Cookie"),
+                    "origin": self.headers.get("Origin"),
+                    "marker": self.headers.get("X-QTrade-Public-Study"),
+                    "authorization": "Authorization" in self.headers,
+                    "host": self.headers.get("Host"),
+                }
+            ).encode()
+            self.send_response(202 if self.command == "POST" else 200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            if self.path != STUDY_SCENARIOS:
+                self.send_header(
+                    "Set-Cookie",
+                    GUEST_TAG + f"; Path={STUDY_JOBS}; Secure; HttpOnly; SameSite=Strict",
+                )
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(raw)
+
+        def read_or_project(self):
+            if self.path in {
+                "/",
+                "/index.html",
+                DASHBOARD,
+                PERSONAL_METRICS,
+                STUDY_PAGE,
+                STUDY_CATALOG,
+                STUDY_JOBS,
+                STUDY_JOB,
+            }:
+                self.study_or_page()
+            else:
+                self.read_public()
+
+        def do_POST(self):
+            if self.path in {STUDY_JOBS, STUDY_SCENARIOS}:
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.study_or_page()
+            else:
+                self.deny_write()
+
+        do_GET = do_HEAD = read_or_project
+
+    return Projection
+
+
 class PublicReadsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -95,7 +158,7 @@ class PublicReadsTest(unittest.TestCase):
         digest, cls.invitee = random_account(cls.caddy, "invitee")
         cls.accounts = {"invitee": digest}
         cls.origin = cls.enterClassContext(portal(ProjectedOrigin))
-        cls.projector = cls.enterClassContext(portal(handler(cls.origin)))
+        cls.projector = cls.enterClassContext(portal(viewer_projection(cls.origin)))
         cls.gateway = cls.enterClassContext(
             gateway(
                 cls.caddy,
@@ -114,18 +177,25 @@ class PublicReadsTest(unittest.TestCase):
             "/",
             "/index.html",
             "/assets/index-4xufgGBa.js",
-            "/dashboards/top20/",
+            DASHBOARD,
+            PERSONAL_METRICS,
+            STUDY_PAGE,
+            STUDY_CATALOG,
         ):
             with self.subTest(path=path):
                 status, headers, raw = self.call(path, extra={"Cookie": "fixture=private"})
                 self.assertEqual(status, 200)
                 self.assertIsNone(headers.get("WWW-Authenticate"))
                 self.assertEqual(headers.get("Cache-Control"), "private, no-store")
-                self.assertIsNone(json.loads(raw)["cookie"])
+                self.assertIsNone(headers.get("Set-Cookie"))
+                content = json.loads(raw)
+                self.assertIsNone(content["cookie"])
+                self.assertEqual(bool(content.get("projection")), not path.startswith("/assets/"))
         self.assertEqual(self.call("/", "HEAD")[2], b"")
         self.assertEqual(self.call("/", edge_https=False)[0], 403)
         loopback = {"host": f"127.0.0.1:{self.gateway}", "edge_https": False}
-        self.assertEqual(self.call("/", **loopback)[0], 401)
+        self.assertEqual(self.call("/", **loopback)[0], 200)
+        self.assertEqual(self.call("/", **loopback, extra={"Cf-Ray": "spoof"})[0], 421)
 
     def test_public_data_and_top20_project_private_locations(self):
         for route in (DATA_STATUS, TOP20_STATUS, TOP20_PROFIT):
@@ -147,13 +217,12 @@ class PublicReadsTest(unittest.TestCase):
         self.assertEqual(self.call(CATALOG)[2], CATALOG_RAW)
 
     def test_unapproved_redirects_and_api_routes_stay_restricted(self):
-        code, headers, _ = self.call("/dashboards/personal/")
-        self.assertEqual((code, headers.get("Location")), (303, "/?access=invited"))
         code, headers, _ = self.call("/?access=invited")
         self.assertEqual(code, 401)
         self.assertTrue(headers.get("WWW-Authenticate", "").startswith("Basic realm="))
+        self.assertEqual(self.call("/index.html?access=invited")[0], 401)
         code, headers, _ = self.call("/?access=invited", authorization=self.invitee)
-        self.assertEqual((code, headers.get("Location")), (303, "/dashboards/personal/"))
+        self.assertEqual((code, headers.get("Location")), (303, "/#/research"))
         for path in (
             "/api/personal-research/session",
             "/api/personal-p3/summary",
@@ -166,10 +235,128 @@ class PublicReadsTest(unittest.TestCase):
                 code, headers, _ = self.call(path)
                 self.assertEqual(code, 401)
                 self.assertIsNone(headers.get("WWW-Authenticate"))
-        for path in ("/dashboards/personal/", "/api/personal-research/session"):
-            self.assertEqual(self.call(path, authorization=self.invitee)[0], 200)
+        self.assertEqual(
+            self.call("/api/personal-research/session", authorization=self.invitee)[0], 200
+        )
+        self.assertEqual(self.call("/dashboards/personal/assets/native-abc12345.js")[0], 401)
         self.assertEqual(self.call("/assets/config.json")[0], 401)
         self.assertEqual(self.call("/assets/index-4xufgGBa.js.map")[0], 401)
+
+    def test_legacy_dashboard_routes_redirect_to_unified_sections(self):
+        for path, target in (
+            ("/dashboards", DASHBOARD),
+            ("/dashboards/top20", DASHBOARD + "#top20"),
+            ("/dashboards/top20/", DASHBOARD + "#top20"),
+            ("/dashboards/personal", DASHBOARD + "#personal"),
+            ("/dashboards/personal/", DASHBOARD + "#personal"),
+            ("/research/personal", STUDY_PAGE),
+        ):
+            with self.subTest(path=path):
+                code, headers, _ = self.call(path)
+                self.assertEqual((code, headers.get("Location")), (308, target))
+                self.assertIsNone(headers.get("WWW-Authenticate"))
+
+    def test_public_study_jobs_read_forwards_only_the_visitor_cookie(self):
+        extra = {
+            "Cookie": f"qtrade_research_session=fixture; {GUEST_TAG}",
+            "X-QTrade-Public-Study": "forged",
+        }
+        code, headers, raw = self.call(STUDY_JOBS, authorization=self.invitee, extra=extra)
+        self.assertEqual(code, 200)
+        self.assertTrue(headers.get("Set-Cookie", "").startswith(GUEST_TAG))
+        result = json.loads(raw)
+        self.assertEqual(result["cookie"], GUEST_TAG)
+        self.assertIsNone(result["marker"])
+        self.assertFalse(result["authorization"])
+        code, headers, raw = self.call(STUDY_JOB, extra=extra)
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(raw)["cookie"], GUEST_TAG)
+        self.assertIsNone(headers.get("Set-Cookie"))
+
+    def test_public_study_submits_only_on_exact_approved_route_and_origin(self):
+        extra = {
+            "Content-Type": "application/json",
+            "X-QTrade-Public-Study": "forged",
+            "Cookie": f"qtrade_personal30k_s5_session=fixture; {GUEST_TAG}",
+        }
+        code, _, raw = self.call(
+            STUDY_JOBS, "POST", origin=ORIGIN, extra=extra, body=b"{}", authorization=self.invitee
+        )
+        self.assertEqual(code, 202)
+        result = json.loads(raw)
+        self.assertEqual(result["origin"], f"http://127.0.0.1:{self.projector}")
+        self.assertEqual(result["marker"], "same-origin-v1")
+        self.assertEqual(result["cookie"], GUEST_TAG)
+        self.assertFalse(result["authorization"])
+        for host in (f"localhost:{self.gateway}", f"127.0.0.1:{self.gateway}"):
+            code, _, _ = self.call(
+                STUDY_JOBS,
+                "POST",
+                host=host,
+                edge_https=False,
+                origin=f"http://{host}",
+                extra=extra,
+                body=b"{}",
+            )
+            self.assertEqual(code, 202)
+        for route in (
+            STUDY_JOBS + "/",
+            STUDY_JOBS + "?extra=1",
+            STUDY_JOB,
+            "/api/personal-research/jobs",
+            "/api/orders/cancel",
+        ):
+            self.assertEqual(
+                self.call(route, "POST", origin=ORIGIN, extra=extra, body=b"{}")[0], 405
+            )
+        self.assertEqual(self.call(STUDY_JOBS + "/" + "A" * 32)[0], 404)
+        self.assertEqual(self.call(STUDY_JOB + "?extra=1")[0], 404)
+
+    def test_public_study_rejects_wrong_origin_content_type_and_length(self):
+        extra = {"Content-Type": "application/json", "X-QTrade-Public-Study": "same-origin-v1"}
+        for origin in (
+            None,
+            "https://foreign.example.test",
+            ORIGIN + ", https://foreign.example.test",
+        ):
+            self.assertEqual(
+                self.call(STUDY_JOBS, "POST", origin=origin, extra=extra, body=b"{}")[0], 403
+            )
+        self.assertEqual(
+            self.call(
+                STUDY_JOBS,
+                "POST",
+                origin=ORIGIN,
+                extra={**extra, "Sec-Fetch-Site": "cross-site"},
+                body=b"{}",
+            )[0],
+            403,
+        )
+        self.assertEqual(
+            self.call(
+                STUDY_JOBS, "POST", origin=ORIGIN, extra={"Content-Type": "text/plain"}, body=b"{}"
+            )[0],
+            415,
+        )
+        for invalid in (b"", b"x" * 1025):
+            self.assertEqual(
+                self.call(STUDY_JOBS, "POST", origin=ORIGIN, extra=extra, body=invalid)[0], 413
+            )
+
+    def test_public_scenarios_use_the_same_narrow_submission_boundary(self):
+        args = {"body": b"{}", "extra": {"Content-Type": "application/json"}}
+        code, headers, raw = self.call(STUDY_SCENARIOS, "POST", origin=ORIGIN, **args)
+        self.assertEqual(code, 202)
+        self.assertIsNone(headers.get("Set-Cookie"))
+        self.assertEqual(json.loads(raw)["marker"], "same-origin-v1")
+        self.assertEqual(
+            self.call(STUDY_SCENARIOS, "POST", origin="https://foreign.example.test", **args)[0],
+            403,
+        )
+        self.assertEqual(
+            self.call(STUDY_SCENARIOS + "?task=fixture", "POST", origin=ORIGIN, **args)[0], 405
+        )
+        self.assertEqual(self.call(STUDY_SCENARIOS)[0], 404)
 
     def test_public_session_is_unauthenticated_even_if_a_native_cookie_was_sent(self):
         code, headers, raw = self.call(SESSION, extra={"Cookie": "qtrade_research_session=fixture"})

@@ -5,8 +5,19 @@ import json
 import re
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qsl
 
+from personal_scenario import simulate
+
+ASSETS = Path(__file__).resolve().parent
+PERSONAL_METRICS = "/dashboards/api/personal"
+STUDY_API = "/research/personal/api/"
+SCENARIOS = STUDY_API + "scenarios"
+PUBLIC_PAGES = {
+    "/dashboards/": "dashboard.html",
+    "/research/personal/": "personal_research.html",
+}
 DATA_STATUS = "/api/data-service"
 DATA_ROOT = "/api/research/data/"
 TOP20_STATUS = "/dashboards/top20/api/status"
@@ -76,7 +87,7 @@ def check_public(value):
 def project(path: str, raw: bytes) -> bytes:
     value = json.loads(raw)
     if not isinstance(value, dict):
-        raise ValueError("Public response must be a JSON object")
+        raise TypeError("Public response must be a JSON object")
     if path in SCHEMAS and value.get("schema_version") != SCHEMAS[path]:
         raise ValueError("Unexpected public response schema")
     if path in {TOP20_STATUS, TOP20_PROFIT}:
@@ -116,28 +127,54 @@ def public_target(target: str) -> tuple[str, str]:
         raise LookupError("Route is outside the public projection")
     if len(query) > 2048:
         raise ValueError("Query is too long")
-    pairs = parse_qsl(query, keep_blank_values=True, strict_parsing=True, max_num_fields=5)
+    pairs = parse_qsl(
+        query, keep_blank_values=True, strict_parsing=True, max_num_fields=5
+    )
     names = {name for name, _ in pairs}
     if len(pairs) != len(names) or not names <= QUERY_FIELDS.get(path, set()):
         raise ValueError("Unsupported public query")
     return path, f"{path}?{query}" if query else path
 
 
-def handler(upstream: int):
+def handler(upstream: int, personal=None):
     class PublicReads(BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
 
-        def reply(self, status: int, payload: bytes) -> None:
+        def reply(
+            self,
+            status: int,
+            payload: bytes,
+            mime="application/json; charset=utf-8",
+            headers=(),
+        ) -> None:
             self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", mime)
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for name, value in headers:
+                if name.lower() == "set-cookie":
+                    self.send_header(name, value)
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(payload)
 
         def read_public(self) -> None:
+            if self.path in PUBLIC_PAGES:
+                try:
+                    content = (ASSETS / PUBLIC_PAGES[self.path]).read_bytes()
+                except OSError:
+                    self.reply(503, b'{"detail":"Page unavailable"}')
+                    return
+                self.reply(200, content, "text/html; charset=utf-8")
+                return
+            if self.path.partition("?")[0] in {"/", "/index.html"}:
+                self.main_page()
+                return
+            if self.path == PERSONAL_METRICS or self.path.startswith(STUDY_API):
+                self.personal_request()
+                return
             try:
                 path, target = public_target(self.path)
             except LookupError:
@@ -154,7 +191,9 @@ def handler(upstream: int):
 
             connection = HTTPConnection("127.0.0.1", upstream, timeout=15)
             try:
-                connection.request("GET", target, headers={"Accept": "application/json"})
+                connection.request(
+                    "GET", target, headers={"Accept": "application/json"}
+                )
                 with connection.getresponse() as response:
                     status = response.status
                     if status == 200:
@@ -165,9 +204,13 @@ def handler(upstream: int):
                             raise ValueError("Oversized public response")
                         payload = project(path, raw)
                     elif status in {400, 404, 422, 503}:
-                        payload = b'{"detail":"Public data is unavailable for this request"}'
+                        payload = (
+                            b'{"detail":"Public data is unavailable for this request"}'
+                        )
                     else:
-                        raise ValueError("Unexpected status for an approved public route")
+                        raise ValueError(
+                            "Unexpected status for an approved public route"
+                        )
             except (
                 HTTPException,
                 OSError,
@@ -185,11 +228,91 @@ def handler(upstream: int):
                 connection.close()
             self.reply(status, payload)
 
+        def main_page(self):
+            # Fragments are only visible to the browser. Existing /#/data and /#/research links
+            # still need the native SPA; the bare host opens the unified dashboard.
+            connection = HTTPConnection("127.0.0.1", upstream, timeout=10)
+            try:
+                connection.request("GET", "/")
+                with connection.getresponse() as res:
+                    html = res.read(1024 * 1024 + 1)
+                    if (
+                        res.status != 200
+                        or b"<head>" not in html
+                        or len(html) > 1024 * 1024
+                    ):
+                        raise ValueError("Missing portal index")
+                entry = b'<script>if(!location.hash||location.hash==="#/"){location.replace("/dashboards/")}</script>'
+                self.reply(
+                    200,
+                    html.replace(b"<head>", b"<head>" + entry, 1),
+                    "text/html; charset=utf-8",
+                )
+            except (HTTPException, OSError, ValueError):
+                self.reply(503, b'{"detail":"Main portal unavailable"}')
+            finally:
+                connection.close()
+
+        def personal_request(self):
+            if personal is None:
+                self.reply(503, b'{"detail":"Personal source not configured"}')
+                return
+            body = b""
+            if self.command == "POST":
+                expected_origin = f"http://127.0.0.1:{self.server.server_port}"
+                if (
+                    self.headers.get("Origin") != expected_origin
+                    or self.headers.get("X-QTrade-Public-Study") != "same-origin-v1"
+                ):
+                    self.reply(403, b'{"detail":"Same-origin study required"}')
+                    return
+                length = self.headers.get("Content-Length", "")
+                if (
+                    self.headers.get_content_type() != "application/json"
+                    or not length.isascii()
+                    or not length.isdigit()
+                    or len(length) > 4
+                    or not 0 < int(length) <= 8192
+                    or self.headers.get("Transfer-Encoding")
+                ):
+                    self.reply(400, b'{"detail":"Expected a JSON study request"}')
+                    return
+                body = self.rfile.read(int(length))
+            if self.path == SCENARIOS:
+                if self.command != "POST":
+                    self.reply(405, b'{"detail":"POST a scenario"}')
+                    return
+                status, metrics, _ = personal.handle(
+                    "GET", PERSONAL_METRICS, {}, lambda: b""
+                )
+                if status != 200:
+                    self.reply(status, metrics)
+                    return
+                try:
+                    result = simulate(json.loads(metrics), json.loads(body))
+                    self.reply(200, json.dumps(result).encode())
+                except (ValueError, LookupError) as exc:
+                    self.reply(
+                        503 if isinstance(exc, LookupError) else 400,
+                        json.dumps({"detail": str(exc)}).encode(),
+                    )
+                return
+            status, payload, extra = personal.handle(
+                self.command, self.path, self.headers, lambda: body
+            )
+            self.reply(status, payload, headers=extra)
+
+        def do_POST(self):
+            if self.path in (STUDY_API + "jobs", SCENARIOS):
+                self.personal_request()
+            else:
+                self.deny_write()
+
         def deny_write(self) -> None:
             self.reply(405, b'{"detail":"Public reads only"}')
 
         do_GET = do_HEAD = read_public
-        do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = deny_write
+        do_PUT = do_PATCH = do_DELETE = do_OPTIONS = deny_write
 
     return PublicReads
 
@@ -198,6 +321,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--listen-port", type=int, default=18142)
     parser.add_argument("--upstream-port", type=int, default=8140)
+    parser.add_argument("--personal-credentials", type=Path)
     args = parser.parse_args()
     if not (
         1024 <= args.listen_port <= 65535
@@ -205,8 +329,13 @@ def main() -> None:
         and args.listen_port != args.upstream_port
     ):
         parser.error("Use distinct loopback ports from 1024 to 65535")
+    personal = None
+    if args.personal_credentials is not None:
+        from personal_portal import PersonalPortal
+
+        personal = PersonalPortal(args.upstream_port, args.personal_credentials)
     with ThreadingHTTPServer(
-        ("127.0.0.1", args.listen_port), handler(args.upstream_port)
+        ("127.0.0.1", args.listen_port), handler(args.upstream_port, personal)
     ) as server:
         server.serve_forever()
 

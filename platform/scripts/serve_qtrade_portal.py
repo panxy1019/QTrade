@@ -15,6 +15,7 @@ MAIN = (0, "http://localhost:8000", "qtrade_research_session")
 PERSONAL = (0, "http://localhost:8001", "qtrade_personal_session")
 TOP20 = (0, "http://localhost:8002", None)
 ASSET = re.compile(r"/assets/[A-Za-z0-9_.-]+")
+DESKTOP_BOOKMARK_HOSTS = {"localhost:8140", "127.0.0.1:8140"}
 REQUEST_HEADERS = ("Accept", "Content-Type", "If-None-Match", "If-Modified-Since", "Range")
 SKIPPED_RESPONSE_HEADERS = {"connection", "keep-alive", "proxy-authenticate",
                             "proxy-authorization", "te", "trailer", "transfer-encoding",
@@ -53,9 +54,17 @@ class PortalHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.dispatch()
 
+    def desktop_dashboard_port(self):
+        if self.headers.get("Host") in DESKTOP_BOOKMARK_HOSTS:
+            return getattr(self.server, "desktop_dashboard_port", None)
+        return None
+
     def dispatch(self):
         host = self.headers.get("Host", "")
-        if host not in {f"localhost:{self.server.server_port}", f"127.0.0.1:{self.server.server_port}"}:
+        local_hosts = {f"localhost:{self.server.server_port}", f"127.0.0.1:{self.server.server_port}"}
+        if getattr(self.server, "desktop_dashboard_port", None) is not None:
+            local_hosts |= DESKTOP_BOOKMARK_HOSTS
+        if host not in local_hosts:
             self.send_error(400, "QTrade desktop origin required")
             return
         raw = self.path
@@ -109,14 +118,20 @@ class PortalHandler(BaseHTTPRequestHandler):
         path = self.server.static_root / name
         try:
             with path.open("rb") as stream:
+                viewer_port = self.desktop_dashboard_port()
+                body = (desktop_bookmark_page(stream.read(), viewer_port)
+                        if name == "index.html" and viewer_port is not None else None)
                 self.send_response(200)
                 self.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "application/octet-stream")
-                self.send_header("Content-Length", str(path.stat().st_size))
+                self.send_header("Content-Length", str(len(body) if body is not None else path.stat().st_size))
                 self.send_header("Cache-Control", "no-store" if name == "index.html" else "public, max-age=31536000, immutable")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 if self.command == "GET":
-                    copyfileobj(stream, self.wfile, 65536)
+                    if body is None:
+                        copyfileobj(stream, self.wfile, 65536)
+                    else:
+                        self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
 
@@ -153,6 +168,10 @@ class PortalHandler(BaseHTTPRequestHandler):
             upstream.request("GET" if page else self.command, target, body=body, headers=headers)
             with upstream.getresponse() as response:
                 modified = native_page(response.read(2 * 1024 * 1024), service) if page and response.status == 200 else None
+                viewer_port = self.desktop_dashboard_port()
+                if modified is not None and viewer_port is not None:
+                    anchor = "#top20" if service == TOP20 else "#personal"
+                    modified = desktop_bookmark_page(modified, viewer_port, anchor)
                 self.send_response(response.status)
                 started = True
                 for name, value in response.getheaders():
@@ -184,6 +203,20 @@ class PortalHandler(BaseHTTPRequestHandler):
             upstream.close()
 
 
+def desktop_bookmark_page(body, viewer_port, anchor=""):
+    if body.count(b"<head>") != 1:
+        return body
+    empty_hash = " && !here.hash" if not anchor else ""
+    script = (
+        '<script id="qtrade-desktop-bookmark">(()=>{const here=window.location;'
+        'if(here.protocol==="http:" && here.port==="8140" && '
+        '(here.hostname==="localhost" || here.hostname==="127.0.0.1")'
+        + empty_hash + ') here.replace("http://"+here.hostname+":'
+        + str(viewer_port) + '/dashboards/' + anchor + '");})();</script>'
+    ).encode("ascii")
+    return body.replace(b"<head>", b"<head>" + script, 1)
+
+
 def tcp_port(value):
     port = int(value)
     if not 1 <= port <= 65535:
@@ -196,6 +229,7 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--static-root", type=Path, required=True)
     parser.add_argument("--port", type=tcp_port, default=8008)
+    parser.add_argument("--desktop-dashboard-port", type=tcp_port)
     parser.add_argument("--platform-port", type=tcp_port)
     parser.add_argument("--platform-origin-port", type=tcp_port)
     parser.add_argument("--personal-port", type=tcp_port)
@@ -203,6 +237,8 @@ def main():
     parser.add_argument("--personal-cookie", default=PERSONAL[2])
     parser.add_argument("--top20-port", type=tcp_port)
     args = parser.parse_args()
+    if args.desktop_dashboard_port == 8140:
+        parser.error("Desktop dashboard port must differ from 8140")
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", args.personal_cookie) or args.personal_cookie == MAIN[2]:
         parser.error("Personal session cookie must have a distinct valid name")
     if args.platform_port:
@@ -218,6 +254,7 @@ def main():
         parser.error("No built QTrade index in static root")
     with ThreadingHTTPServer(("127.0.0.1", args.port), PortalHandler) as server:
         server.static_root = static_root
+        server.desktop_dashboard_port = args.desktop_dashboard_port
         server.serve_forever()
 
 
