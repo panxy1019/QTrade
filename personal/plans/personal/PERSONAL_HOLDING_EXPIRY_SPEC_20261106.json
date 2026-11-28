@@ -1,0 +1,19 @@
+{
+  "schema_version": "qtrade.personal-normal-holding-expiry-software-spec.v1",
+  "purpose": "SOFTWARE_VALIDATION_ONLY",
+  "frozen_before_software_validation": true,
+  "normal_minimum_sessions": 5,
+  "normal_maximum_exit_attempt_sessions": 20,
+  "age_basis": "ACTUAL_RAW_FIFO_SOURCE_ENTRY_SESSION_DIFFERENCE",
+  "maximum_trigger": "EVERY_SESSION_INCLUDING_NON_REBALANCE_AND_NO_SIGNAL",
+  "expired_quantity": "ONLY_ACTUALLY_SELLABLE_LOTS_AGED_AT_LEAST_20",
+  "bonus_lock": "DECLARED_TRADABLE_SESSION_MUST_STILL_PASS",
+  "blocked_exit": "RETAIN_ACTUAL_POSITION_AND_NAME_RETRY_NEXT_SESSION",
+  "risk_exit": "MAY_EXIT_BEFORE_5_AFTER_T1",
+  "same_session_reentry": "FORBIDDEN_NO_PLANNED_SELL_CASH_OR_NAME_RELEASE",
+  "later_reentry": "ONLY_NEXT_REGULAR_REBALANCE_WITH_NORMAL_ADMISSION",
+  "guaranteed_exit_by_20": false,
+  "market_performance_parameter_search": false,
+  "personal_economic_admission": false,
+  "live_trading_enabled": false
+}

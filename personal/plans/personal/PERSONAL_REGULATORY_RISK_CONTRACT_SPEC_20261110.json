@@ -1,0 +1,83 @@
+{
+  "document_type": "FROZEN_RESEARCH_SPEC_NOT_EXECUTABLE_NOT_AN_API_PROFILE",
+  "schema_version": "qtrade.personal-regulatory-risk-research-spec.v1",
+  "as_of": "2026-11-10",
+  "purpose": "PREDECLARED_OBSERVED_HISTORY_REGULATORY_RISK_DIAGNOSTIC",
+  "namespace": "personal-30k-five-stock-regulatory-risk-v1",
+  "research_status": "DEVELOPED_AFTER_INSPECTING_FAILED_C0_NOT_UNSEEN_VALIDATION",
+  "base_economics": "KEEP_30000_FIVE_NAMES_RAW_LOTS_TPLUS1_SCENARIO_FEES_AND_FROZEN_RISK_PARAMETERS",
+  "training_panel": "UNCHANGED_FIXED_MAINBOARD_PANEL_NOT_FIVE_SELECTED_STOCKS",
+  "source_scope": {
+    "catalog": "SEALED_CSRC_NEWS_AGGREGATE_CATALOG",
+    "catalog_historical_snapshot_certified": false,
+    "catalog_first_public_clock_certified": false,
+    "candidate_selection": "THREE_EXPLICIT_DELISTING_RISK_PHRASES_WITH_MANUAL_SOURCE_SEMANTIC_REVIEW",
+    "keyword_hit_is_risk_fact": false,
+    "long_general_articles_exhaustive_entity_extraction_certified": false,
+    "missing_or_unmentioned_source_is_clearance": false,
+    "accepted_event_source": "ORIGINAL_ISSUER_NOTICE_PLUS_CNINFO_V2_DATE_AND_SECURITY_BINDING_WITH_REGULATOR_CORROBORATION",
+    "issuer_identity_requires": [
+      "QUERY_SECURITY_CODE_AND_NOTICE_URL_ID_DATE_BINDING",
+      "RELEVANT_ORIGINAL_PDF_HEADER_AND_ISSUER_IDENTITY_REVIEW",
+      "EXPLICIT_SUBJECT_BOUND_MAJOR_ILLEGAL_OR_ISSUANCE_FRAUD_DELISTING_RISK_TEXT"
+    ],
+    "qualifying_semantics": [
+      "PRELIMINARY_MAJOR_ILLEGAL_DELISTING_RISK",
+      "CONFIRMED_MAJOR_ILLEGAL_DELISTING_OR_PROCEDURE",
+      "ISSUANCE_FRAUD_DELISTING_PROCEDURE"
+    ],
+    "general_policy_or_retrospective_example_default": "NO_EXECUTABLE_ISSUER_EVENT_WITHOUT_SEPARATE_BOUND_FACT_REVIEW",
+    "aggregate_status_default": "UNKNOWN_PENDING_CONTEMPORANEOUS_CORROBORATION"
+  },
+  "clock_contract": {
+    "information_mode": "PREVIOUSLY_OBSERVED_HISTORY_RESEARCH_SCENARIO",
+    "availability_basis": "BOUND_ISSUER_NOTICE_PUBLICATION_UPPER_BOUND_FROM_EXISTING_CNINFO_V2_CONTRACT",
+    "exact_first_public_at": null,
+    "historical_system_availability_proved": false,
+    "regulator_catalog_time_usage": "CORROBORATION_AND_SCOPE_REVIEW_ONLY_NEVER_REPLACE_ISSUER_BOUND",
+    "html_pubdate_or_page_generation_time_usage": "NEVER_AS_HISTORICAL_AVAILABILITY",
+    "decision_cutoff": "DECLARED_SIGNAL_SESSION_END_IN_ASIA_SHANGHAI",
+    "admissible_event_clock": "PUBLICATION_UPPER_BOUND_AND_IDENTITY_BOUND_NO_LATER_THAN_DECISION_CUTOFF",
+    "same_day_intraday_availability_inferred": false,
+    "late_notice_can_remove_prior_fills": false
+  },
+  "execution_contract": {
+    "action": "DENY_NEW_BUYS_AND_ADDITIONS_WHILE_A_QUALIFYING_KNOWN_NOTICE_IS_ACTIVE",
+    "scope": "SHANGHAI_SHENZHEN_MAINBOARD_ONLY",
+    "per_security_static_outcome_blacklist_allowed": false,
+    "unflagged_state": "NO_ACCEPTED_NOTICE_WITHIN_DECLARED_SCOPE_NOT_A_SAFETY_CERTIFICATE",
+    "unknown_identity_state": "UNKNOWN_NOT_A_SECURITY_ASSIGNMENT_OR_CLEARANCE",
+    "new_buy_checkpoints": [
+      "CANDIDATE_QUALIFICATION_BEFORE_TOPK_AND_LOT_CASH_ALLOCATION",
+      "NATIVE_EXCHANGE_DIRECT_BUY_BEFORE_ANY_CASH_POSITION_OR_FEE_MUTATION",
+      "INDEPENDENT_ECONOMIC_LEDGER_RECOMPUTATION"
+    ],
+    "held_positions": "KEEP_EXISTING_RAW_SHARES_FIFO_AGE_AND_NAME_SLOT",
+    "automatic_forced_sale_or_cash_cancellation": false,
+    "sales": "EXISTING_NATIVE_TRADABILITY_TPLUS1_AGE_AND_RISK_RULES",
+    "automatic_notice_expiry_or_risk_recovery": false,
+    "release": "REQUIRES_SEPARATE_PINNED_SOURCE_REVIEW_AND_EXPLICIT_RECOVERY_CONTRACT",
+    "fees_and_risk_defaults_changed": false,
+    "unknown_valuation_repair_or_stale_limit_change": false
+  },
+  "required_verification": [
+    "SOURCE_SUFFICIENT_POSITIVE_NATIVE_PATH_WITH_ISSUER_NOTICE_CONSUMED",
+    "CLEAR_BASELINE_AND_EARLY_NOTICE_BEFORE_DECISION_CASES",
+    "LATE_NOTICE_AND_SAME_DAY_UNKNOWN_INTRADAY_CASES",
+    "WRONG_SECURITY_SOURCE_DATE_OR_MODIFIED_ORIGINAL_REJECTS",
+    "GENERAL_REPORT_KEYWORD_AND_POSTAL_CODE_ARE_NOT_RISK_EVENTS",
+    "DIRECT_BUY_CANNOT_BYPASS_STRATEGY_DENIAL",
+    "BLOCKED_BUY_HAS_NO_FILL_FEE_OR_CASH_MUTATION",
+    "EXISTING_HOLDING_RETAINS_SLOT_AND_RAW_FIFO_WITH_LEGAL_SALES_ONLY",
+    "NATIVE_RESULT_RECORDER_AND_INDEPENDENT_RECOMPUTATION_BIND_NEW_POLICY_AND_SOURCE_IDS",
+    "LEGACY_TASK_AND_PREPARATION_IDENTITIES_ARE_NOT_RESEALED_OR_HOT_RELABELLED"
+  ],
+  "actual_run_gate": "NEW_SOURCE_FACT_MANIFEST_NEW_CONTROL_AND_TASK_IDENTITIES_AND_NATIVE_ACCEPTANCE_REQUIRED_BEFORE_ANY_NEW_MARKET_RUN",
+  "original_run_policy_or_prediction_changed": false,
+  "personal_economic_admission": false,
+  "historical_pit_certified": false,
+  "personal_web_started": false,
+  "paper_admission": false,
+  "live_trading_enabled": false,
+  "rolling_enabled": false
+}

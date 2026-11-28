@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QTrade · Top20 PAPER</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f5f7f8; color: #132a32; font: 15px 'DM Sans', 'Microsoft YaHei', sans-serif; }
+    header { background: #102d35; color: white; padding: 28px max(24px, calc((100vw - 1120px)/2)); }
+    header p { margin: 9px 0 0; color: #adc6cd; }
+    h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.6px; }
+    main { max-width: 1168px; margin: 30px auto; padding: 0 24px 36px; }
+    .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    .card, .panel { background: white; border: 1px solid #e1e7e9; border-radius: 12px; }
+    .card { padding: 22px; }
+    .label, .muted { color: #627780; }
+    .value { margin: 10px 0 0; font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .panel { margin-top: 20px; padding: 24px; }
+    .row { display: flex; gap: 20px; justify-content: space-between; align-items: baseline; }
+    h2 { margin: 0 0 16px; font-size: 17px; font-weight: 600; }
+    #state { color: #047d70; }
+    #error { color: #b33432; white-space: pre-wrap; }
+    canvas { width: 100%; height: 220px; display: block; }
+    canvas[hidden] { display: none; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    th, td { text-align: left; padding: 12px 0; border-bottom: 1px solid #edf0f1; }
+    th { font-weight: 500; color: #627780; }
+    td:last-child, th:last-child { text-align: right; }
+    .details { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 30px; }
+    .details p { margin: 4px 0; }
+    .table-scroll { overflow-x: auto; }
+    .table-scroll th, .table-scroll td { padding-right: 20px; white-space: nowrap; }
+    select { padding: 8px 12px; border: 1px solid #cad5d9; border-radius: 6px; background: white; color: inherit; font: inherit; }
+    footer { color: #627780; line-height: 1.8; margin-top: 24px; }
+    @media (max-width: 700px) { .summary { grid-template-columns: 1fr 1fr; } .value { font-size: 23px; } .details { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header><h1>QTrade · Top20 PAPER</h1><p>100万元虚拟资金 · 主板股票池 · 日线开盘价模拟</p></header>
+  <main>
+    <div class="row"><p id="state">正在读取账户</p><p class="muted" id="updated"></p></div>
+    <div id="error"></div>
+    <section class="summary">
+      <div class="card"><div class="label">账户净值 / 元</div><div class="value" id="nav">—</div></div>
+      <div class="card"><div class="label">累计净收益</div><div class="value" id="return">—</div></div>
+      <div class="card"><div class="label">最大回撤</div><div class="value" id="drawdown">—</div></div>
+      <div class="card"><div class="label">累计交易费用 / 元</div><div class="value" id="fees">—</div></div>
+    </section>
+    <section class="panel">
+      <div class="row"><h2>真实会话净值</h2><span id="sessions" class="muted"></span></div>
+      <p id="empty" class="muted">等待首个未来交易会话完成结算。</p><canvas id="chart" hidden></canvas>
+    </section>
+    <section class="panel details">
+      <p>现金 <strong id="cash">—</strong> 元</p><p>已完成虚拟成交 <strong id="fills">0</strong> 笔</p>
+      <p>首个执行日 <strong id="first">—</strong></p><p>下一会话 <strong id="next">—</strong></p>
+      <p>盘前目标 <strong id="target">等待新行情</strong></p><p>股票池 <strong id="universe">—</strong> 只主板证券</p>
+      <p>80%沪深300ETF价格参考（未扣费） <strong id="benchmark">—</strong></p><p>相对参考差额 <strong id="excess">—</strong></p>
+      <p>行情日期 <strong id="source-day">—</strong></p><p>模型训练截至 <strong id="train-end">—</strong></p>
+    </section>
+    <section class="panel"><h2>当前持仓</h2><table><thead><tr><th>证券</th><th>股数</th></tr></thead><tbody id="positions"></tbody></table></section>
+    <section class="panel">
+      <h2>成本后比较</h2>
+      <p id="profitability-state" class="muted">首个会话结算后显示收益归因与费用后基准。</p>
+      <div class="details">
+        <p>股票价格贡献 <strong id="price-pnl">—</strong> 元</p>
+        <p>80%沪深300ETF净收益 <strong id="net-benchmark">—</strong></p>
+        <p>相对费用后基准 <strong id="net-excess">—</strong></p>
+        <p>ETF累计费用 <strong id="benchmark-fees">—</strong> 元</p>
+      </div>
+      <p id="benchmark-state" class="muted">等待首个会话的ETF基准。</p>
+      <div class="table-scroll"><table id="daily-attribution" hidden>
+        <thead><tr><th>会话</th><th>原持仓价格损益 / 元</th><th>交易价格差 / 元</th><th>费用 / 元</th><th>净损益 / 元</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p class="muted">ETF基准首次投入80%资金后持有，佣金8bp、最低5元，卖出税0。按实际原始价格与100份整手计算。</p>
+    </section>
+    <section class="panel" id="session-detail" hidden>
+      <div class="row"><h2>单股贡献与执行</h2><label>会话 <select id="attribution-session" aria-label="归因会话"></select></label></div>
+      <p id="execution-summary" class="muted"></p>
+      <p id="cohort-summary"></p>
+      <div class="table-scroll"><table>
+        <thead><tr><th>证券</th><th>期初股数</th><th>期末股数</th><th>持有会话</th><th>原持仓价格损益 / 元</th><th>交易价格差 / 元</th><th>费用 / 元</th><th>净损益 / 元</th></tr></thead>
+        <tbody id="security-contribution"></tbody>
+      </table></div>
+      <div id="execution-differences" hidden>
+        <h2 style="margin-top: 24px">目标与实际持仓差异</h2>
+        <div class="table-scroll"><table>
+          <thead><tr><th>证券</th><th>目标股数</th><th>实际股数</th><th>股数差异</th><th>受阻原因</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
+      <p id="coverage-summary" class="muted"></p>
+    </section>
+    <section class="panel"><h2>复盘</h2><p id="review" class="muted">等待真实会话。</p><p id="five-session-review" class="muted"></p></section>
+    <footer>每日使用已观测行情形成下一交易日目标，收盘后按真实开盘价模拟结算。Top20、80%目标仓位，每5会话调仓，n_drop=2。双边佣金8bp、卖出另加税5bp、最低佣金5元，按分舍入。额外滑点0。首次固定观察20会话，每5会话复盘。历史PIT尚未认证，收益结果属于模拟观察。</footer>
+  </main>
+  <script>
+    const labels = {
+      CREATED_WAITING_EXPLICIT_START: '账户已创建，等待启动',
+      WAITING_FIRST_SIGNAL: '等待今天收盘行情，生成首个盘前目标',
+      WAITING_NEXT_SIGNAL: '等待下一份日线行情',
+      WAITING_REAL_CLOSE: '盘前目标已冻结，等待真实会话收盘后结算',
+      HALTED_RECONCILIATION_REQUIRED: '账户暂停，等待对账',
+      PAPER_WINDOW_COMPLETE: '20会话观察窗口已完成'
+    };
+    const number = value => value === null || value === undefined ? '—' : Number(value).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const percent = value => value === null || value === undefined ? '—' : (value * 100).toFixed(2) + '%';
+    const count = value => value === null || value === undefined ? '—' : Number(value).toLocaleString('zh-CN');
+    let attributionDays = [];
+    function renderSessionDetail() {
+      const day = attributionDays.find(item => item.session === document.querySelector('#attribution-session').value);
+      document.querySelector('#session-detail').hidden = !day;
+      if (!day) return;
+      const execution = day.execution || {};
+      document.querySelector('#execution-summary').textContent =
+        '交易意图 ' + count(execution.order_intent_count) + ' 笔 · 委托 ' + count(execution.submitted_order_count) +
+        ' 笔 · 成交 ' + count(execution.fill_count) + ' 笔 · 拒单 ' + count(execution.rejected_order_count) +
+        ' 笔 · 未完全成交 ' + count(execution.unfilled_or_partial_order_count) +
+        ' 笔 · 受阻交易意图 ' + count(execution.blocked_intent_count) + ' 笔';
+      const cohort = day.cohort_net_pnl_cny || {};
+      document.querySelector('#cohort-summary').textContent =
+        '新建持仓净贡献 ' + number(cohort.NEW_ENTRY) + ' 元 · 期初持仓净贡献 ' + number(cohort.RETAINED) + ' 元';
+      const body = document.querySelector('#security-contribution');
+      body.replaceChildren();
+      (day.securities || []).forEach(item => {
+        const row = body.insertRow();
+        const age = item.closing_quantity ? item.holding_age_after_sessions : item.holding_age_before_sessions;
+        const values = [item.symbol, count(item.opening_quantity), count(item.closing_quantity),
+          count(age) + (item.closing_quantity ? '' : '（已退出）'), number(item.holding_price_pnl_cny),
+          number(item.trade_price_pnl_cny), number(item.fees_cny), number(item.net_pnl_cny)];
+        values.forEach(value => { row.insertCell().textContent = value; });
+      });
+      const differencePanel = document.querySelector('#execution-differences');
+      const differenceBody = differencePanel.querySelector('tbody');
+      differenceBody.replaceChildren();
+      const blocked = execution.blocked || {};
+      const deviations = new Map((execution.target_vs_actual || [])
+        .filter(item => item.difference_quantity !== 0 || Object.hasOwn(blocked, item.symbol))
+        .map(item => [item.symbol, item]));
+      deviations.forEach(item => {
+        const row = differenceBody.insertRow();
+        const reason = blocked[item.symbol];
+        const values = [item.symbol, count(item.desired_quantity), count(item.actual_quantity), count(item.difference_quantity),
+          typeof reason === 'string' ? reason : reason ? JSON.stringify(reason) : '—'];
+        values.forEach(value => { row.insertCell().textContent = value; });
+      });
+      differencePanel.hidden = deviations.size === 0;
+      const coverage = day.coverage || {};
+      document.querySelector('#coverage-summary').textContent =
+        '池内未知行情 ' + count(coverage.unknown_universe_count) + ' 只 · 冻结候选中未知 ' +
+        count(coverage.unknown_frozen_candidate_symbols?.length) + ' 只 · 期初持仓中未知 ' +
+        count(coverage.unknown_held_symbols?.length) + ' 只';
+    }
+    function renderAttributionDetails(report) {
+      const selector = document.querySelector('#attribution-session');
+      const previous = selector.value;
+      attributionDays = report.daily || [];
+      selector.replaceChildren();
+      attributionDays.forEach(day => {
+        const option = document.createElement('option');
+        option.value = option.textContent = day.session;
+        selector.append(option);
+      });
+      selector.value = attributionDays.some(day => day.session === previous)
+        ? previous : attributionDays.at(-1)?.session || '';
+      renderSessionDetail();
+      const review = (report.five_session_reviews || []).at(-1);
+      document.querySelector('#five-session-review').textContent = review
+        ? review.first_session + ' 至 ' + review.last_session + ' · ' + review.sessions + '/5 会话 · 净损益 ' +
+          number(review.net_pnl_cny) + ' 元 · 费用 ' + number(review.fees_cny) + ' 元' : '';
+    }
+    document.querySelector('#attribution-session').addEventListener('change', renderSessionDetail);
+    async function refreshProfitability() {
+      try {
+        const response = await fetch('/api/profitability', {cache: 'no-store'});
+        if (!response.ok) throw new Error('REPORT_UNAVAILABLE');
+        const report = await response.json();
+        const benchmark = report.net_etf_benchmark || {};
+        const waiting = report.completed_sessions === 0;
+        document.querySelector('#profitability-state').textContent = waiting
+          ? '首个会话结算后显示收益归因与费用后基准。'
+          : report.state === 'RECONCILED' ? '已按完成会话的账本核对收益。' : '部分收益观测待核对。';
+        document.querySelector('#price-pnl').textContent = waiting ? '—' : number(report.price_pnl_cny);
+        document.querySelector('#net-benchmark').textContent = percent(benchmark.net_return);
+        document.querySelector('#net-excess').textContent = percent(report.excess_to_net_etf);
+        document.querySelector('#benchmark-fees').textContent = waiting ? '—' : number(benchmark.fees_cny);
+        const benchmarkReasons = {
+          MISSING_PINNED_RAW_HFQ_BENCHMARK_DOCUMENT: '缺少与该会话绑定的ETF原始行情',
+          UNKNOWN_BENCHMARK_OBSERVATION: 'ETF行情观测尚待核对',
+          UNKNOWN_RAW_OR_HFQ_ROW: 'ETF原始或复权行情缺失',
+          UNKNOWN_RAW_OR_HFQ_PRICE: 'ETF价格观测缺失',
+          BENCHMARK_OUTSIDE_COMPLETED_PAPER_OBSERVATION_CLOCK: 'ETF行情的可用时间晚于该会话观测',
+          BENCHMARK_NOT_OBSERVED_TRADABLE: 'ETF当日交易状态待核对',
+          UNKNOWN_ETF_ENTRY_VOLUME: 'ETF成交量观测缺失',
+          INTRADAY_ADJUSTMENT_BASIS_CHANGE: 'ETF当日复权口径发生变化',
+          ETF_CORPORATE_ACTION_REQUIRES_RECONCILIATION: 'ETF公司行为需要对账'
+        };
+        const unknownDay = (benchmark.series || []).find(day => day.state === 'UNKNOWN');
+        document.querySelector('#benchmark-state').textContent = waiting
+          ? '等待首个会话的ETF基准。'
+          : benchmark.state === 'OBSERVED_NET_BENCHMARK' ? 'ETF基准已按同日原始行情扣费计算。'
+          : 'ETF基准待核对，' + (benchmarkReasons[unknownDay?.reason] || '完整观测尚待取得') + '。';
+        const table = document.querySelector('#daily-attribution');
+        const body = table.querySelector('tbody');
+        body.replaceChildren();
+        (report.daily || []).forEach(day => {
+          const row = body.insertRow();
+          row.insertCell().textContent = day.session;
+          ['holding_price_pnl_cny', 'trade_price_pnl_cny', 'fees_cny', 'net_pnl_cny'].forEach(field => {
+            row.insertCell().textContent = number(day[field]);
+          });
+        });
+        table.hidden = body.rows.length === 0;
+        renderAttributionDetails(report);
+      } catch (error) {
+        document.querySelector('#profitability-state').textContent = '收益归因暂不可用，请稍后刷新。';
+        document.querySelector('#benchmark-state').textContent = 'ETF基准暂不可用。';
+        ['price-pnl', 'net-benchmark', 'net-excess', 'benchmark-fees'].forEach(id => {
+          document.getElementById(id).textContent = '—';
+        });
+        document.querySelector('#daily-attribution').hidden = true;
+        document.querySelector('#session-detail').hidden = true;
+        document.querySelector('#five-session-review').textContent = '';
+      }
+    }
+    function draw(points) {
+      const canvas = document.querySelector('#chart');
+      canvas.hidden = points.length === 0;
+      document.querySelector('#empty').hidden = points.length > 0;
+      if (!points.length) return;
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = canvas.clientWidth * ratio;
+      canvas.height = 220 * ratio;
+      const context = canvas.getContext('2d');
+      context.scale(ratio, ratio);
+      const width = canvas.clientWidth;
+      const values = points.map(row => row.nav_cny);
+      const low = Math.min(1000000, ...values);
+      const high = Math.max(1000000, ...values);
+      const spread = Math.max(high - low, 1000);
+      context.strokeStyle = '#047d70';
+      context.lineWidth = 2;
+      context.beginPath();
+      points.forEach((row, index) => {
+        const x = 8 + index / Math.max(points.length - 1, 1) * (width - 16);
+        const y = 195 - (row.nav_cny - low) / spread * 170;
+        if (index === 0) context.moveTo(x, y); else context.lineTo(x, y);
+        if (points.length === 1) {
+          context.moveTo(x + 3, y);
+          context.arc(x, y, 3, 0, Math.PI * 2);
+        }
+      });
+      context.stroke();
+      context.fillStyle = '#627780';
+      context.font = '12px sans-serif';
+      context.fillText(points[0].session, 8, 216);
+      context.fillText(points[points.length - 1].session, Math.max(8, width - 82), 216);
+    }
+    async function refresh() {
+      try {
+        const response = await fetch('/api/status', {cache: 'no-store'});
+        if (!response.ok) throw new Error('账户读取失败 ' + response.status);
+        const value = await response.json();
+        let stateLabel = labels[value.state] || value.state;
+        if (value.state === 'WAITING_FIRST_SIGNAL') {
+          if (value.source_phase === 'RETRYING_DATA_OR_ACCOUNT') stateLabel = '行情源正在重试，等待首个盘前目标';
+          if (value.source_phase === 'COLLECTING_ACTUAL_DAILY_DATA') stateLabel = '正在采集今日行情，完成后生成盘前目标';
+        }
+        document.querySelector('#state').textContent = stateLabel;
+        document.querySelector('#updated').textContent = value.observed_at ? new Date(value.observed_at).toLocaleString('zh-CN') : '';
+        document.querySelector('#nav').textContent = number(value.nav_cny);
+        document.querySelector('#return').textContent = percent(value.net_return);
+        document.querySelector('#drawdown').textContent = percent(value.max_drawdown);
+        document.querySelector('#fees').textContent = number(value.fees_cny);
+        document.querySelector('#cash').textContent = number(value.cash_cny);
+        document.querySelector('#fills').textContent = value.simulated_fills;
+        document.querySelector('#sessions').textContent = (value.completed_sessions || 0) + ' / 20 会话';
+        document.querySelector('#first').textContent = value.first_session || '—';
+        document.querySelector('#next').textContent = value.next_session || '—';
+        document.querySelector('#target').textContent = value.target_frozen ? '已在执行前冻结' : '等待新行情';
+        document.querySelector('#universe').textContent = value.universe_count || '—';
+        document.querySelector('#benchmark').textContent = percent(value.etf_price_reference_return);
+        document.querySelector('#excess').textContent = percent(value.excess_to_etf_price_reference);
+        document.querySelector('#review').textContent = value.review || '等待真实会话。';
+        document.querySelector('#source-day').textContent = value.source_data_session || '等待行情';
+        document.querySelector('#train-end').textContent = value.model_train_end || '—';
+        document.querySelector('#error').textContent = value.error ? value.error.message : '';
+        const body = document.querySelector('#positions');
+        body.replaceChildren();
+        Object.entries(value.holdings || {}).forEach(([symbol, quantity]) => {
+          const row = body.insertRow();
+          row.insertCell().textContent = symbol;
+          row.insertCell().textContent = quantity.toLocaleString('zh-CN');
+        });
+        if (!body.rows.length) {
+          const cell = body.insertRow().insertCell();
+          cell.colSpan = 2;
+          cell.textContent = '当前持仓为空';
+        }
+        draw(value.equity || []);
+      } catch (error) { document.querySelector('#error').textContent = error.message; }
+    }
+    refresh();
+    refreshProfitability();
+    setInterval(refresh, 30000);
+    setInterval(refreshProfitability, 30000);
+  </script>
+</body>
+</html>

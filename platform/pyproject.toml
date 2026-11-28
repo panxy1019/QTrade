@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "q-quant-platform"
+version = "0.1.0"
+description = "Safety-first A-share and ETF quantitative trading platform"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.116,<1",
+  "pyarrow>=21,<24",
+  "uvicorn>=0.35,<1",
+  "dulwich==0.24.10",
+  "paramiko>=3.5,<5",
+]
+
+[project.optional-dependencies]
+r2 = [
+  "boto3==1.43.120",
+  "botocore==1.43.120",
+]
+akshare = [
+  "akshare==1.18.84",
+  "httpx>=0.28,<1",
+  "numpy>=2.3.3,<2.5",
+]
+rqdata = [
+  "rqdatac[subscribe]==3.6.3",
+]
+dev = [
+  "pytest>=8.4,<10",
+  "pytest-cov>=6,<8",
+  "ruff>=0.12,<1",
+  "mypy>=1.17,<2",
+  "httpx>=0.28,<1",
+]
+baostock = [
+    "baostock==0.9.3",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+addopts = "-q --strict-markers"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+packages = ["qtrade"]

@@ -1,0 +1,12 @@
+.premarket-status { margin-bottom: 12px; }
+.premarket-alert { margin: 12px 0; }
+.premarket-topics { margin: 12px 0 4px; }
+.premarket-heading { margin: 18px 0 9px; font-size: 15px; color: #233e5a; }
+.premarket-heading span { margin-left: 8px; color: #5c7288; font-size: 12px; font-weight: 400; }
+.premarket-list { margin: 0 0 12px; padding: 0; list-style: none; }
+.premarket-message, .premarket-source { border-top: 1px solid #e0e7ef; padding: 11px 0; }
+.premarket-title { color: #1d3653; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+a.premarket-title { color: #245b86; }
+.premarket-secondary { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; color: #5c7288; font-size: 12px; overflow-wrap: anywhere; }
+.premarket-tags { margin-top: 6px; }
+.premarket-loading { display: flex; align-items: center; gap: 10px; color: #5c7288; }

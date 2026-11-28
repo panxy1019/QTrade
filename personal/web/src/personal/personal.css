@@ -1,0 +1,33 @@
+:root { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #24364b; background: #f3f6f9; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.personal-shell { max-width: 1440px; margin: 0 auto; padding: 30px 34px 20px; }
+.personal-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
+.personal-kicker { font-size: 11px; font-weight: 600; letter-spacing: 2px; color: #5c7288; }
+.personal-header h2 { margin: 8px 0 12px !important; color: #1d3653; font-size: 30px; letter-spacing: -.4px; }
+.personal-account { text-align: right; }
+.personal-boundary { border: 1px solid #d7e5ef; background: #eef5fa; }
+.personal-feedback { margin: 16px 0; }
+.personal-data-status { margin-top: 20px; }
+.personal-source-table { margin-top: 16px; }
+.personal-source-scope { color: #6c7c8f; font-size: 12px; }
+.personal-status-receipt { overflow-wrap: anywhere; font-size: 11px; margin: 12px 0 0 !important; }
+.personal-status-warning { margin-top: 12px; }
+.personal-status-note { margin-bottom: 0 !important; }
+.personal-workspace { margin-top: 22px; }
+.personal-card { border: 1px solid #e0e7ef; box-shadow: 0 3px 15px #294c6c05; }
+.personal-card .ant-card-head { min-height: 56px; border-bottom-color: #edf1f5; }
+.personal-card .ant-card-head-title { font-size: 15px; color: #233e5a; }
+.personal-note { line-height: 1.85; font-size: 12px; margin-top: 16px; }
+.personal-themes, .personal-results { margin-top: 20px; }
+.personal-result-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 13px; }
+.personal-metrics { margin-top: 20px; margin-bottom: 14px; }
+.metric-card { height: 110px; background: #f6f9fc; box-shadow: none; }
+.metric-card .ant-card-body { padding: 17px 14px; }
+.metric-card .ant-statistic-title { font-size: 11px; color: #6c7c8f; }
+.metric-card .ant-statistic-content { font-size: 22px; color: #253f5b; }
+.personal-facts { display: flex; flex-wrap: wrap; gap: 22px; padding: 12px 0 4px; font-size: 12px; }
+.personal-pending { padding: 42px 12px; text-align: center; color: #748396; }
+.personal-footer { padding: 24px 2px 6px; font-size: 12px; }
+.personal-audit { white-space: pre-wrap; word-break: break-all; font-size: 12px; background: #f5f7f9; padding: 16px; border-radius: 6px; max-height: 60vh; overflow: auto; }
+@media (max-width: 700px) { .personal-shell { padding: 20px 14px; } .personal-header { align-items: flex-start; flex-direction: column; gap: 14px; } .personal-account { text-align: left; } .personal-header h2 { font-size: 26px; } .personal-card .ant-card-body { padding: 16px; } .metric-card .ant-statistic-content { font-size: 20px; } }
