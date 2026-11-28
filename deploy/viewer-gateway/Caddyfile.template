@@ -33,12 +33,66 @@
 	}
 }
 
+(portal_transport) {
+	header_up -Authorization
+	header_up -Proxy-Authorization
+	header_up -Forwarded
+	header_up -X-Forwarded-*
+	header_up -CF-*
+	header_up -X-Original-*
+	header_up -X-Rewrite-URL
+	header_up -X-HTTP-Method*
+	header_up -X-Method-Override
+	header_up -Remote-User
+	header_up -X-Authenticated-*
+	header_down -Clear-Site-Data
+	header_down -WWW-Authenticate
+	header_down Location `^http://(?:localhost|127\.0\.0\.1):@@UPSTREAM_PORT@@(/(?:[^/].*)?)$` "$1"
+	transport http {
+		dial_timeout 3s
+		response_header_timeout 40s
+	}
+}
+
+(public_transport) {
+	import portal_transport
+	header_up -Cookie
+	header_up -Origin
+	header_down -Set-Cookie
+}
+
+(public_readonly) {
+	@public_page expression `{method} in ["GET", "HEAD"] && {uri} != "/?access=invited" && ({uri} == {path} || {uri}.startsWith({path} + "?")) && ({path} in ["/", "/index.html", "/dashboards/top20", "/dashboards/top20/"] || {path}.matches("^/assets/[A-Za-z0-9][A-Za-z0-9_.-]*-[A-Za-z0-9_-]{8,}\\.(js|css|woff2?|png|svg|webp|ico)$"))`
+	@public_json expression `{method} in ["GET", "HEAD"] && ({uri} == {path} || {uri}.startsWith({path} + "?")) && {path} in [@@PUBLIC_JSON_ROUTES@@]`
+	@public_session expression `{method} in ["GET", "HEAD"] && {uri} == "/api/research/session" && {header.Authorization} == ""`
+	@personal_entry expression `{method} in ["GET", "HEAD"] && {uri} in ["/dashboards/personal", "/dashboards/personal/"] && {header.Authorization} == ""`
+	@anonymous_api expression `{path}.startsWith("/api/") && {header.Authorization} == ""`
+	@unsupported_write expression `!({method} in ["GET", "HEAD"]) && !({method} == "POST" && ({uri} in [@@NATIVE_SESSIONS@@] || {uri} == "/_qtrade/logout"))`
+
+	respond @unsupported_write "QTrade viewing access" 405
+	route @public_session {
+		header Content-Type "application/json; charset=utf-8"
+		respond `{"configured":false,"authenticated":false,"user":null,"scope":"PUBLIC_READ_ONLY","external_order_transmission":false}` 200
+	}
+	reverse_proxy @public_page 127.0.0.1:@@UPSTREAM_PORT@@ {
+		import public_transport
+		header_up Host 127.0.0.1:@@UPSTREAM_PORT@@
+	}
+	reverse_proxy @public_json 127.0.0.1:@@PUBLIC_JSON_PORT@@ {
+		import public_transport
+		header_up Host 127.0.0.1:@@PUBLIC_JSON_PORT@@
+	}
+	redir @personal_entry "/?access=invited" 303
+	respond @anonymous_api "QTrade invited access required" 401
+}
+
 http://:@@LISTEN_PORT@@ {
 	bind 127.0.0.1
 
 	@wrong_host expression `!({hostport} in [@@ALLOWED_HOSTS@@]) || ({hostport} != "@@PUBLIC_HOST@@" && ({header.X-Forwarded-Proto} != "" || {header.Cf-Ray} != ""))`
 	@public_https expression `{hostport} == "@@PUBLIC_HOST@@" && {header.X-Forwarded-Proto} == "https"`
 	@public_http expression `{hostport} == "@@PUBLIC_HOST@@" && {header.X-Forwarded-Proto} != "https"`
+	@invited_signin expression `@@PUBLIC_MODE@@ && {hostport} == "@@PUBLIC_HOST@@" && {method} in ["GET", "HEAD"] && {uri} == "/?access=invited"`
 	@bad_origin expression `!({hostport} == "@@PUBLIC_HOST@@" && {header.Origin} == "https://@@PUBLIC_HOST@@") || {header.Sec-Fetch-Site} in ["cross-site", "same-site"]`
 	@logout_form expression `{method} in ["GET", "HEAD"] && {path} == "/_qtrade/logout"`
 	@logout_submit expression `{method} == "POST" && {uri} == "/_qtrade/logout"`
@@ -53,10 +107,12 @@ http://:@@LISTEN_PORT@@ {
 		respond @wrong_host "QTrade hostname required" 421
 		respond @public_http "HTTPS required" 403
 		header @public_https Strict-Transport-Security "max-age=86400"
+@@PUBLIC_ENTRY@@
 
 		basic_auth bcrypt QTrade {
 @@ACCOUNTS@@
 		}
+		redir @invited_signin /dashboards/personal/ 303
 
 		route @logout_form {
 			import logout_headers
@@ -78,27 +134,10 @@ http://:@@LISTEN_PORT@@ {
 		request_header @read -Origin
 
 		reverse_proxy 127.0.0.1:@@UPSTREAM_PORT@@ {
+			import portal_transport
 			header_up Host 127.0.0.1:@@UPSTREAM_PORT@@
-			header_up -Authorization
-			header_up -Proxy-Authorization
-			header_up -Forwarded
-			header_up -X-Forwarded-*
-			header_up -CF-*
-			header_up -X-Original-*
-			header_up -X-Rewrite-URL
-			header_up -X-HTTP-Method*
-			header_up -X-Method-Override
-			header_up -Remote-User
-			header_up -X-Authenticated-*
-			header_down -Clear-Site-Data
-			header_down -WWW-Authenticate
 			header_down Set-Cookie `(?i);[ \t]*(?:Secure|HttpOnly|SameSite|Domain)(?:[ \t]*(?:=[^;]*)?)` ""
 			header_down Set-Cookie `^(.+)$` "$1; Secure; HttpOnly; SameSite=Strict"
-			header_down Location `^http://(?:localhost|127\.0\.0\.1):@@UPSTREAM_PORT@@(/(?:[^/].*)?)$` "$1"
-			transport http {
-				dial_timeout 3s
-				response_header_timeout 40s
-			}
 		}
 	}
 

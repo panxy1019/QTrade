@@ -67,8 +67,8 @@ class OriginPortal(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def portal():
-    with ThreadingHTTPServer(("127.0.0.1", 0), OriginPortal) as server:
+def portal(handler=OriginPortal):
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -108,13 +108,15 @@ def request(
 
 
 @contextmanager
-def gateway(caddy, accounts, upstream, domain=HOST):
+def gateway(caddy, accounts, upstream, domain=HOST, **options):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
     with tempfile.TemporaryDirectory() as directory:
         config = Path(directory) / "Caddyfile"
-        config.write_text(render_gateway(accounts, port, upstream, domain), encoding="utf-8")
+        config.write_text(
+            render_gateway(accounts, port, upstream, domain, **options), encoding="utf-8"
+        )
         command = [caddy, "run", "--config", str(config), "--adapter", "caddyfile"]
         process = subprocess.Popen(
             command,
@@ -367,10 +369,16 @@ class GatewayTest(unittest.TestCase):
             with gateway(self.caddy, accounts, self.upstream) as port:
                 self.assertEqual(request(port, authorization=authorization)[0], 200)
 
-            with patch.object(sys, "argv", account_args + ["list"]), redirect_stdout(StringIO()) as output:
+            with (
+                patch.object(sys, "argv", account_args + ["list"]),
+                redirect_stdout(StringIO()) as output,
+            ):
                 manage_accounts.main()
             self.assertEqual(output.getvalue().splitlines(), ["invitee", "owner"])
-            with patch.object(sys, "argv", account_args + ["remove", "invitee"]), redirect_stdout(StringIO()):
+            with (
+                patch.object(sys, "argv", account_args + ["remove", "invitee"]),
+                redirect_stdout(StringIO()),
+            ):
                 manage_accounts.main()
             self.assertEqual(set(load_accounts(path)), {"owner"})
 

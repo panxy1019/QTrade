@@ -7,6 +7,8 @@ import re
 import tempfile
 from pathlib import Path
 
+from public_reads import PUBLIC_JSON_ROUTES
+
 TEMPLATE = Path(__file__).with_name("Caddyfile.template")
 NATIVE_SESSIONS = (
     "/api/research/login",
@@ -74,7 +76,13 @@ def replace_private(path: Path, content: str) -> None:
 
 
 def render_gateway(
-    accounts: dict[str, str], port: int = 18141, upstream: int = 8140, public_host: str = ""
+    accounts: dict[str, str],
+    port: int = 18141,
+    upstream: int = 8140,
+    public_host: str = "",
+    *,
+    public_readonly: bool = False,
+    public_json_port: int = 18142,
 ) -> str:
     if not 1024 <= port <= 65535 or not 1024 <= upstream <= 65535 or port == upstream:
         raise ValueError(
@@ -90,6 +98,12 @@ def render_gateway(
             or not all(DNS_LABEL.fullmatch(label) for label in labels)
         ):
             raise ValueError("Provide a public DNS hostname without scheme, port or path")
+    if public_readonly and (
+        not public_host
+        or not 1024 <= public_json_port <= 65535
+        or public_json_port in {port, upstream}
+    ):
+        raise ValueError("Public reads require an HTTPS hostname and a distinct JSON loopback port")
     if not accounts:
         raise ValueError("At least one gateway account is required")
     for user, digest in accounts.items():
@@ -102,6 +116,12 @@ def render_gateway(
         "LISTEN_PORT": str(port),
         "UPSTREAM_PORT": str(upstream),
         "PUBLIC_HOST": public_host,
+        "PUBLIC_MODE": "true" if public_readonly else "false",
+        "PUBLIC_ENTRY": "\t\troute @public_https {\n\t\t\timport public_readonly\n\t\t}"
+        if public_readonly
+        else "",
+        "PUBLIC_JSON_ROUTES": ", ".join(map(json.dumps, PUBLIC_JSON_ROUTES)),
+        "PUBLIC_JSON_PORT": str(public_json_port),
         "ALLOWED_HOSTS": ", ".join(map(json.dumps, allowed_hosts)),
         "NATIVE_SESSIONS": ", ".join(map(json.dumps, NATIVE_SESSIONS)),
         "ACCOUNTS": "\n".join(
@@ -123,7 +143,15 @@ def main() -> None:
     parser.add_argument("--listen-port", type=int, default=18141)
     parser.add_argument("--upstream-port", type=int, default=8140)
     parser.add_argument(
-        "--public-host", default="", help="exact HTTPS hostname, or omit for local testing"
+        "--public-readonly",
+        action="store_true",
+        help="enable the public viewing routes",
+    )
+    parser.add_argument("--public-json-port", type=int, default=18142)
+    parser.add_argument(
+        "--public-host",
+        default="",
+        help="exact HTTPS hostname, or omit for local testing",
     )
     args = parser.parse_args()
     try:
@@ -132,7 +160,12 @@ def main() -> None:
         if output == registry:
             raise ValueError("The account registry and Caddyfile must be separate files")
         config = render_gateway(
-            load_accounts(registry), args.listen_port, args.upstream_port, args.public_host
+            load_accounts(registry),
+            args.listen_port,
+            args.upstream_port,
+            args.public_host,
+            public_readonly=args.public_readonly,
+            public_json_port=args.public_json_port,
         )
         replace_private(output, config)
     except (OSError, ValueError) as exc:
