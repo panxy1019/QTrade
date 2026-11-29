@@ -29,7 +29,16 @@ caddy validate --adapter caddyfile --config /private/Caddyfile
 caddy run --adapter caddyfile --config /private/Caddyfile
 ```
 
-打开站点根地址或 `/dashboards/`，选择 Top20、个人 P4 或 P3/C0。原两个看板链接进入相应账户页。行情仍在 `/#/data`。账户页使用各自最近确认的交易日，尚未结算的会话保留缺值。
+打开站点根地址或 `/dashboards/`，选择 Top20、个人 P4 或 P3/C0。原两个看板链接进入相应账户页。账户页使用各自最近确认的交易日，尚未结算的会话保留缺值。
+
+顶栏「行情」进入 `/dashboards/#market`。正式全池的验收日期和采集状态通过 `/api/data-service` 实时读取，原行情查询与更新记录仍在 `/#/data`。主板共享收盘价按其实际市场日期和观测时间展示，可按代码或简称搜索。
+
+部署共享收盘快照时，先在能读取原件的主机生成公开字段，再将其渲染进运行目录的 `dashboard.html`。证据 JSON 包含 `session`、`bundle_path`、`bundle_sha256`、`manifest_path` 和 `manifest_sha256`。使用独立物理核对记录。新共享包验收后，使用新证据重新生成。网关每次读取运行目录中的页面，生成的页面和行情快照放在 Git 工作树之外。
+
+```sh
+python shared_market.py snapshot /private/verified-close.json > /private/market-quotes.json
+python shared_market.py render /private/market-quotes.json dashboard.html /private/gateway/dashboard.html
+```
 
 从看板进入 `/research/personal/` 可直接提交持仓价格压力测试，结果由该账户已结算净值、股票市值及选定涨跌幅计算。该任务不修改账本。原生冻结策略重放的提交取决于其执行器和队列状态，研究任务按访客浏览器隔离。原生个人 API、研究档案及交易写操作沿用原有访问边界。
 

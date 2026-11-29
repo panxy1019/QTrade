@@ -69,8 +69,9 @@ class Element {
   }
 }
 
-function fixtureBrowser(source, hash = '') {
+function fixtureBrowser(source, hash = '', quoteSnapshot = null) {
   const ids = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(match => [match[1], new Element()]));
+  ids.get('shared-market-data').textContent = JSON.stringify(quoteSnapshot);
   const accountLinks = ['top20', 'p4', 'c0'].map(account => new Element({ account }));
   const chartButtons = ['netReturn', 'nav', 'drawdown'].map(chart => new Element({ chart }));
   const requests = [];
@@ -78,7 +79,7 @@ function fixtureBrowser(source, hash = '') {
   window.location = { hash };
 
   const context = {
-    window, AbortController, setTimeout, clearTimeout, setInterval: () => {},
+    window, AbortController, AbortSignal, setTimeout, clearTimeout, setInterval: () => {},
     document: {
       getElementById: id => ids.get(id),
       querySelectorAll: selector => selector === '[data-account]' ? accountLinks : chartButtons,
@@ -270,9 +271,38 @@ test('the personal projection must affirm PAPER authority', async () => {
   assert.equal(page.get('positions').rows.length, 0);
 });
 
-test('only the existing main, market and personal research pages are referenced from navigation', () => {
+test('navigation links to both market views and personal research', () => {
   assert.match(html, /href="\/" aria-label="QTrade 主入口"/);
-  assert.match(html, /href="\/#\/data">行情/);
+  assert.match(html, /href="#market">行情/);
+  assert.match(html, /href="\/#\/data">正式行情与更新记录/);
   assert.match(html, /href="\/research\/personal\/">个人研究/);
   assert.doesNotMatch(html, /@import|https?:\/\//);
+});
+
+test('shared close quotes stay visible while the formal publication is behind', async () => {
+  const page = fixtureBrowser(() => ({
+    current: { data_end: earlier, universe_count: 4422 },
+    data_state: 'BEHIND_TARGET',
+    health: { state: 'BLOCKED_PROVIDER_OR_TRANSPORT_STOP', expected_complete_day: session }
+  }), '#market', {
+    market_day: session, observed_at: '2026-02-11T09:52:47.000Z',
+    rows: [
+      ['sh.600001', '交易样例', 22, 24, 21, 23, 22, 984],
+      ['sz.000001', '未知昨收', 12, 13, 11, 12.5, null, null]
+    ]
+  });
+  await tick();
+  assert.deepEqual(page.requests.map(row => row.path), ['/api/data-service']);
+  assert.match(page.text('formal-market-status'), /2026-02-09.*2026-02-10.*供应商访问暂停/);
+  assert.equal(page.text('shared-market-day'), '2026-02-10 收盘');
+  assert.match(page.text('shared-market-status'), /17:52:47/);
+  assert.equal(page.get('market-view').hidden, false);
+  assert.equal(page.get('account-view').hidden, true);
+  assert.equal(page.rows('market-quotes')[1].cells[6].textContent, '—');
+
+  page.get('market-query').value = '600001';
+  page.get('market-query').events.get('input')();
+  assert.deepEqual(page.rows('market-quotes')[0].cells.map(cell => cell.textContent),
+    ['sh.600001', '交易样例', '22.00', '24.00', '21.00', '23.00', '4.55%', '984']);
+  assert.equal(page.rows('market-quotes').length, 1);
 });

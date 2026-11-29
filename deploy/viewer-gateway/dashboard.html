@@ -78,6 +78,12 @@
   .cohort { margin: 4px 0; line-height: 1.65; }
   .select-label { display: flex; align-items: center; gap: 8px; }
   select { padding: 7px 9px; border: 1px solid #cad5d9; border-radius: 6px; background: #fff; color: inherit; font: inherit; }
+  #market-query { width: min(100%, 260px); padding: 8px 10px; border: 1px solid #cad5d9; border-radius: 6px; font: inherit; }
+  .market-formal { margin-top: 0; }
+  .market-filter, .market-pages { margin: 14px 0 4px; }
+  .market-pages button:disabled { opacity: .5; cursor: default; }
+  .market-quote td:nth-child(2), .market-quote th:nth-child(2) { text-align: left; }
+  .market-link { color: var(--teal); }
   footer { color: var(--muted); line-height: 1.7; margin-top: 20px; font-size: 13px; }
   @media (max-width: 720px) {
     .summary, .details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -101,15 +107,15 @@
   <div class="frame">
     <nav class="site-nav" aria-label="QTrade 导航">
       <a class="brand" href="/" aria-label="QTrade 主入口">QTrade</a>
-      <div class="site-links"><a href="/#/data">行情</a><a href="/research/personal/">个人研究</a></div>
+      <div class="site-links"><a href="#top20">收益</a><a id="market-link" href="#market">行情</a><a href="/research/personal/">个人研究</a></div>
     </nav>
     <div class="heading">
-      <h1>模拟收益</h1>
+      <h1 id="page-title">模拟收益</h1>
       <p id="account-description">Top20 · 主板股票池 · 100 万元虚拟资金</p>
     </div>
   </div>
 </header>
-<main class="frame">
+<main id="account-view" class="frame">
   <div class="row">
     <nav class="accounts" aria-label="模拟账户">
       <a href="#top20" data-account="top20" aria-current="page">Top20</a>
@@ -219,6 +225,42 @@
   </section>
   <footer id="account-footer"></footer>
 </main>
+<main id="market-view" class="frame" hidden>
+  <section class="panel market-formal" aria-labelledby="formal-market-heading">
+    <div class="row">
+      <h2 id="formal-market-heading">正式全池行情</h2>
+      <a class="market-link" href="/#/data">正式行情与更新记录</a>
+    </div>
+    <p class="helper" id="formal-market-status" role="status">正在读取正式行情状态。</p>
+  </section>
+  <section class="panel" aria-labelledby="shared-market-heading">
+    <div class="row">
+      <h2 id="shared-market-heading">主板共享收盘行情</h2>
+      <span id="shared-market-day" class="status"></span>
+    </div>
+    <p class="helper" id="shared-market-status"></p>
+    <div id="shared-market-quotes" hidden>
+      <div class="row market-filter">
+        <label class="select-label" for="market-query">查股票 <input type="search" id="market-query" placeholder="代码或简称"></label>
+        <span class="muted" id="market-matches" aria-live="polite"></span>
+      </div>
+      <div class="table-scroll" tabindex="0" aria-label="不复权收盘行情，可横向滚动">
+        <table class="market-quote" id="market-quotes">
+          <thead><tr><th scope="col">代码</th><th scope="col">简称</th><th scope="col">开盘</th><th scope="col">最高</th><th scope="col">最低</th><th scope="col">收盘</th><th scope="col">涨跌幅</th><th scope="col">成交量（股）</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="row market-pages">
+        <span class="muted" id="market-page"></span>
+        <div class="chart-options">
+          <button type="button" id="market-prev" class="refresh">上一页</button>
+          <button type="button" id="market-next" class="refresh">下一页</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="application/json" id="shared-market-data">null</script>
 <script>
   const accounts = {
     top20: { name: 'Top20', limit: 20, description: 'Top20 · 主板股票池 · 100 万元虚拟资金',
@@ -290,6 +332,9 @@
   let current;
   let chartMode = 'nav';
   let attributionDays = [];
+  let marketPage = 0;
+  let marketSnapshot;
+  const marketPageSize = 20;
 
   function accountFromHash(hash) {
     if (hash === '#personal' || hash === '#p4') return 'p4';
@@ -300,6 +345,7 @@
   function tableRow(body, values) {
     const row = body.insertRow();
     for (const value of values) row.insertCell().textContent = value ?? '—';
+    return row;
   }
 
   function signedMoney(id, value) {
@@ -695,8 +741,53 @@
     return response.json();
   }
 
+  function showMarketQuotes() {
+    const data = marketSnapshot ??= JSON.parse(el('shared-market-data').textContent || 'null');
+    if (!data?.rows?.length) {
+      set('shared-market-status', '本站暂无可展示的共享收盘行情。');
+      return;
+    }
+    set('shared-market-day', data.market_day + ' 收盘');
+    const observed = clock(data.observed_at);
+    set('shared-market-status', `BaoStock 日线 · 不复权 · ${count(data.rows.length)} 只股票可查 · ${observed ? shanghaiClock.format(observed) + ' 实际观测，上海时间' : '实际观测时间未知'}`);
+    el('shared-market-quotes').hidden = false;
+    const term = el('market-query').value.toLowerCase().trim();
+    const codeTerm = term.replace(/\./g, '');
+    const matches = data.rows.filter(row => row[0].replace('.', '').includes(codeTerm) || row[1].toLowerCase().includes(term));
+    const pageCount = Math.max(1, Math.ceil(matches.length / marketPageSize));
+    marketPage = Math.max(0, Math.min(pageCount - 1, marketPage));
+    const start = marketPage * marketPageSize;
+    const tbody = el('market-quotes').querySelector('tbody');
+    tbody.replaceChildren();
+    for (const [code, name, open, high, low, close, preclose, volume] of matches.slice(start, start + marketPageSize)) {
+      const change = preclose > 0 ? (close - preclose) / preclose : null;
+      const row = tableRow(tbody, [code, name || '—', money(open), money(high), money(low), money(close), percent(change), count(volume)]);
+      row.cells[6].classList.toggle('up', change > 0);
+      row.cells[6].classList.toggle('down', change < 0);
+    }
+    set('market-matches', matches.length ? `共 ${count(matches.length)} 只` : '未找到这只股票的有效日线');
+    set('market-page', `${marketPage + 1} / ${pageCount}`);
+    el('market-prev').disabled = marketPage === 0;
+    el('market-next').disabled = marketPage + 1 >= pageCount;
+  }
+
+  async function showFormalMarket() {
+    try {
+      const status = await getJson('/api/data-service', AbortSignal.timeout(12000));
+      const end = date(status?.current?.data_end);
+      const expected = date(status?.health?.expected_complete_day);
+      if (!end) throw new Error('No qualified publication');
+      const state = status.data_state === 'CURRENT' ? '已追齐'
+        : status.health?.state === 'BLOCKED_PROVIDER_OR_TRANSPORT_STOP' ? '供应商访问暂停'
+        : status.data_state === 'BEHIND_TARGET' ? '待补齐' : '状态待核对';
+      set('formal-market-status', `已验收至 ${end} · ${count(status.current.universe_count)} 只${expected ? ' · 应到 ' + expected : ''} · ${state}`);
+    } catch {
+      set('formal-market-status', '正式行情状态暂时无法读取。');
+    }
+  }
+
   async function refresh() {
-    if (request) return;
+    if (request || window.location.hash === '#market') return;
     const selected = activeAccount;
     const controller = new AbortController();
     request = controller;
@@ -728,16 +819,40 @@
     refresh();
   }
 
+  function selectPage() {
+    const market = window.location.hash === '#market';
+    document.title = market ? 'QTrade · 行情' : 'QTrade · 模拟收益';
+    el('market-view').hidden = !market;
+    el('account-view').hidden = market;
+    set('page-title', market ? '行情' : '模拟收益');
+    const desc = el('account-description');
+    desc.hidden = market;
+    if (market) {
+      el('market-link').setAttribute('aria-current', 'page');
+      showMarketQuotes();
+      void showFormalMarket();
+    } else {
+      el('market-link').removeAttribute('aria-current');
+      selectAccount();
+    }
+  }
+
   el('attribution-session').addEventListener('change', renderSessionDetail);
   el('refresh').addEventListener('click', refresh);
   for (const control of all('[data-chart]')) control.addEventListener('click', () => {
     chartMode = control.dataset.chart;
     renderChart();
   });
-  window.addEventListener('hashchange', selectAccount);
+  el('market-query').addEventListener('input', () => { marketPage = 0; showMarketQuotes(); });
+  el('market-prev').addEventListener('click', () => { marketPage -= 1; showMarketQuotes(); });
+  el('market-next').addEventListener('click', () => { marketPage += 1; showMarketQuotes(); });
+  window.addEventListener('hashchange', selectPage);
   window.addEventListener('resize', renderChart);
-  selectAccount();
-  setInterval(refresh, 30000);
+  selectPage();
+  setInterval(() => {
+    if (window.location.hash === '#market') void showFormalMarket();
+    else refresh();
+  }, 30000);
 </script>
 </body>
 </html>
