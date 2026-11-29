@@ -69,7 +69,7 @@
 
 (public_readonly) {
 	@public_asset expression `{method} in ["GET", "HEAD"] && ({uri} == {path} || {uri}.startsWith({path} + "?")) && {path}.matches("^/assets/[A-Za-z0-9][A-Za-z0-9_.-]*-[A-Za-z0-9_-]{8,}\\.(js|css|woff2?|png|svg|webp|ico)$")`
-	@public_projection expression `{method} in ["GET", "HEAD"] && ({uri} in ["/dashboards/", "/dashboards/api/personal", "/research/personal/", "/research/personal/api/catalog"] || (({uri} == {path} || {uri}.startsWith({path} + "?")) && !({uri} in ["/?access=invited", "/index.html?access=invited"]) && {path} in ["/", "/index.html", @@PUBLIC_JSON_ROUTES@@]))`
+	@public_projection expression `{method} in ["GET", "HEAD"] && ({uri} in ["/dashboards/", "/dashboards/api/personal", "/research/personal/", "/research/personal/api/catalog", "/research/personal/api/workbench"] || {uri}.matches("^/research/personal/api/exports/[a-z0-9_]{1,48}$") || (({uri} == {path} || {uri}.startsWith({path} + "?")) && !({uri} in ["/?access=invited", "/index.html?access=invited"]) && {path} in ["/", "/index.html", @@PUBLIC_JSON_ROUTES@@]))`
 	@public_session expression `{method} in ["GET", "HEAD"] && {uri} == "/api/research/session" && {header.Authorization} == ""`
 	@dashboard_slash expression `{method} in ["GET", "HEAD"] && {uri} == "/dashboards"`
 	@study_slash expression `{method} in ["GET", "HEAD"] && {uri} == "/research/personal"`
@@ -77,12 +77,12 @@
 	@old_personal expression `{method} in ["GET", "HEAD"] && {uri} in ["/dashboards/personal", "/dashboards/personal/"]`
 	@study_jobs_read expression `{method} in ["GET", "HEAD"] && {uri} == "/research/personal/api/jobs"`
 	@study_job_read expression `{method} in ["GET", "HEAD"] && {uri}.matches("^/research/personal/api/jobs/[0-9a-f]{32}$")`
-	@study_submit expression `{method} == "POST" && {uri} in [@@PUBLIC_STUDY_SUBMISSIONS@@]`
+	@study_submit expression `{method} == "POST" && ({uri} in [@@PUBLIC_STUDY_SUBMISSIONS@@] || {uri}.matches("^/research/personal/api/jobs/[0-9a-f]{32}/cancel$"))`
 	@bad_study_origin expression `!(({hostport} == "@@PUBLIC_HOST@@" && {header.Origin} == "https://@@PUBLIC_HOST@@") || ({hostport} != "@@PUBLIC_HOST@@" && {header.Origin} == "http://" + {hostport})) || {header.Sec-Fetch-Site} in ["cross-site", "same-site"]`
 	@bad_study_length expression `!({header.Content-Length}.matches("^[0-9]{1,4}$")) || int({header.Content-Length}) < 1 || int({header.Content-Length}) > 1024`
 	@unknown_study_api expression `{path}.startsWith("/research/personal/api/")`
 	@anonymous_api expression `{path}.startsWith("/api/") && {header.Authorization} == ""`
-	@unsupported_write expression `!({method} in ["GET", "HEAD"]) && !({method} == "POST" && {uri} in [@@PUBLIC_STUDY_SUBMISSIONS@@, "/_qtrade/logout", @@NATIVE_SESSIONS@@])`
+	@unsupported_write expression `!({method} in ["GET", "HEAD"]) && !({method} == "POST" && ({uri} in [@@PUBLIC_STUDY_SUBMISSIONS@@, "/_qtrade/logout", @@NATIVE_SESSIONS@@] || {uri}.matches("^/research/personal/api/jobs/[0-9a-f]{32}/cancel$")))`
 
 	respond @unsupported_write "QTrade viewing access" 405
 	redir @dashboard_slash /dashboards/ 308
@@ -135,6 +135,8 @@ http://:@@LISTEN_PORT@@ {
 	@logout_form expression `{method} in ["GET", "HEAD"] && {path} == "/_qtrade/logout"`
 	@logout_submit expression `{method} == "POST" && {uri} == "/_qtrade/logout"`
 	@native_session expression `{method} == "POST" && {uri} in [@@NATIVE_SESSIONS@@]`
+	@private_research_export expression `@@PUBLIC_MODE@@ && {method} in ["GET", "HEAD"] && {uri}.matches("^/research/personal/private/downloads/[a-z0-9-]{1,48}$")`
+	@not_owner expression `{http.auth.user.id} != "owner"`
 	@bad_json expression `!({header.Content-Type}.matches("^application/json(; ?charset=[Uu][Tt][Ff]-8)?$"))`
 	@bad_length expression `!({header.Content-Length}.matches("^[0-9]{1,4}$")) || int({header.Content-Length}) > 8192`
 	@read method GET HEAD
@@ -146,10 +148,19 @@ http://:@@LISTEN_PORT@@ {
 		respond @public_http "HTTPS required" 403
 		header @public_https Strict-Transport-Security "max-age=86400"
 		request_header -X-QTrade-Public-Study
+		request_header -X-QTrade-Research-Owner
 @@PUBLIC_ENTRY@@
 
 		basic_auth bcrypt QTrade {
 @@ACCOUNTS@@
+		}
+		route @private_research_export {
+			respond @not_owner "QTrade owner access required" 403
+			reverse_proxy 127.0.0.1:@@PUBLIC_JSON_PORT@@ {
+				import public_transport
+				header_up Host 127.0.0.1:@@PUBLIC_JSON_PORT@@
+				header_up X-QTrade-Research-Owner verified
+			}
 		}
 		redir @invited_signin "/#/research" 303
 

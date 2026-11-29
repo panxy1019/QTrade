@@ -20,7 +20,7 @@ caddy run --adapter caddyfile --config /private/Caddyfile
 在网关目录运行投影服务，再生成公开模式的 Caddy 配置。参数中的个人来源凭据为原个人服务已有的用户和密码 JSON 文件，仅位于运行主机的私有目录。浏览器使用公开接口，服务端通过原生会话读取相应账本。
 
 ```sh
-python -B public_reads.py --listen-port 18142 --upstream-port 8140 --personal-credentials /private/personal-reader.json
+python -B public_reads.py --listen-port 18142 --upstream-port 8140 --personal-credentials /private/personal-reader.json --personal-evidence-port 8134
 ```
 
 ```sh
@@ -40,12 +40,14 @@ python shared_market.py snapshot /private/verified-close.json > /private/market-
 python shared_market.py render /private/market-quotes.json dashboard.html /private/gateway/dashboard.html
 ```
 
-从看板进入 `/research/personal/` 可直接提交持仓价格压力测试，结果由该账户已结算净值、股票市值及选定涨跌幅计算。该任务不修改账本。原生冻结策略重放的提交取决于其执行器和队列状态，研究任务按访客浏览器隔离。原生个人 API、研究档案及交易写操作沿用原有访问边界。
+从看板进入 `/research/personal/` 可直接提交持仓价格压力测试，结果由该账户已结算净值、股票市值及选定涨跌幅计算。原生冻结策略重放由原执行器和队列接单。访客可查看及取消同一浏览器提交的任务，会话有效期为 8 小时，投影服务重启会结束访客任务会话。
 
-个人研究页也提供模型和因子、组合策略、P3 历史评估、P4 因子对照及已完成 C0 重放的净值与指标。以下命令通过既有个人服务身份读取档案，将供访客查阅的字段写入运行页面。页面标明档案读取时间。新的归档验收后再次生成，运行页面保存在 Git 工作树之外。
+个人研究页集中展示模型和因子、P1／P2 封存研究、P3／P4 历史评估、共同会话对照、C0 重放、盘前消息以及个人账本与日更状态。页面打开时从 `/research/personal/api/workbench` 读取，并在前台每分钟刷新。报告比较 2025 验证窗口及 2026 已观察窗口。封存 CSV 通过 `--personal-evidence-port` 读取原回环服务，原文件大小和 SHA-256 通过清单核验后再发送。原始研究文件和账户 CSV 使用统一网关中的 `owner` 登录。常用页面及历史汇总可直接打开。
+
+部署时可通过重复的 `--archive-job <原生终态任务ID>` 绑定已核验的历史记录。按参数顺序采用首个已完成任务作为 C0 原件下载的来源，其他终态任务用于显示历史状态。新发布成果更新原服务记录后，页面会自动读取。可选的档案副本用于来源中断时查验，页面保留原观察时间。生成的 HTML 与实际任务 ID 放在工作树外。
 
 ```sh
-python -B personal_research_snapshot.py --upstream-port 8140 --personal-credentials /private/personal-reader.json personal_research.html /private/gateway/personal_research.html
+python -B personal_research_snapshot.py --upstream-port 8140 --personal-credentials /private/personal-reader.json --personal-evidence-port 8134 personal_research.html /private/gateway/personal_research.html
 ```
 
 ## 查看者管理与验收

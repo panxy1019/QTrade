@@ -8,12 +8,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl
 
+from personal_portal import CANCEL_PATH, PortalError
 from personal_scenario import simulate
 
 ASSETS = Path(__file__).resolve().parent
 PERSONAL_METRICS = "/dashboards/api/personal"
 STUDY_API = "/research/personal/api/"
 SCENARIOS = STUDY_API + "scenarios"
+WORKBENCH = STUDY_API + "workbench"
+SEALED_DOWNLOAD = re.compile(re.escape(STUDY_API) + r"exports/([a-z0-9_]{1,48})")
+PRIVATE_DOWNLOAD = re.compile(r"/research/personal/private/downloads/([a-z0-9-]{1,48})")
 PUBLIC_PAGES = {
     "/dashboards/": "dashboard.html",
     "/research/personal/": "personal_research.html",
@@ -136,7 +140,7 @@ def public_target(target: str) -> tuple[str, str]:
     return path, f"{path}?{query}" if query else path
 
 
-def handler(upstream: int, personal=None):
+def handler(upstream: int, personal=None, workbench=None):
     class PublicReads(BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
@@ -153,12 +157,16 @@ def handler(upstream: int, personal=None):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             for name, value in headers:
-                if name.lower() == "set-cookie":
+                if name.lower() in {"set-cookie", "content-disposition", "x-artifact-sha256"}:
                     self.send_header(name, value)
             self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            if self.command != "HEAD":
-                self.wfile.write(payload)
+            try:
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(payload)
+            except ConnectionError:
+                # A navigation or client timeout can close the request while reading the source.
+                pass
 
         def read_public(self) -> None:
             if self.path in PUBLIC_PAGES:
@@ -171,6 +179,9 @@ def handler(upstream: int, personal=None):
                 return
             if self.path.partition("?")[0] in {"/", "/index.html"}:
                 self.main_page()
+                return
+            if self.path == WORKBENCH or SEALED_DOWNLOAD.fullmatch(self.path) or PRIVATE_DOWNLOAD.fullmatch(self.path):
+                self.workbench_request()
                 return
             if self.path == PERSONAL_METRICS or self.path.startswith(STUDY_API):
                 self.personal_request()
@@ -227,6 +238,35 @@ def handler(upstream: int, personal=None):
             finally:
                 connection.close()
             self.reply(status, payload)
+
+        def workbench_request(self):
+            from personal_workbench import READ_ERRORS
+
+            private = PRIVATE_DOWNLOAD.fullmatch(self.path)
+            if private and self.headers.get("X-QTrade-Research-Owner") != "verified":
+                self.reply(403, b'{"detail":"Owner access required"}')
+                return
+            if workbench is None:
+                self.reply(503, b'{"detail":"Research workbench source not configured"}')
+                return
+            try:
+                if self.path == WORKBENCH:
+                    data = json.dumps(workbench.snapshot(), ensure_ascii=False, allow_nan=False).encode()
+                    self.reply(200, data)
+                    return
+                if private:
+                    name, payload, digest = workbench.private_download(private.group(1))
+                else:
+                    name, payload, digest = workbench.sealed_download(SEALED_DOWNLOAD.fullmatch(self.path).group(1))
+                headers = [("Content-Disposition", f'attachment; filename="{name}"')]
+                if digest:
+                    headers.append(("X-Artifact-SHA256", digest))
+                mime = "text/csv; charset=utf-8" if name.endswith(".csv") else "application/octet-stream"
+                self.reply(200, payload, mime, headers)
+            except PortalError as exc:
+                self.reply(exc.status, json.dumps({"detail": exc.detail}, ensure_ascii=False).encode())
+            except READ_ERRORS:
+                self.reply(502, b'{"detail":"Research evidence could not be verified"}')
 
         def main_page(self):
             # Fragments are only visible to the browser. Existing /#/data and /#/research links
@@ -303,7 +343,7 @@ def handler(upstream: int, personal=None):
             self.reply(status, payload, headers=extra)
 
         def do_POST(self):
-            if self.path in (STUDY_API + "jobs", SCENARIOS):
+            if self.path in (STUDY_API + "jobs", SCENARIOS) or CANCEL_PATH.fullmatch(self.path):
                 self.personal_request()
             else:
                 self.deny_write()
@@ -322,6 +362,8 @@ def main() -> None:
     parser.add_argument("--listen-port", type=int, default=18142)
     parser.add_argument("--upstream-port", type=int, default=8140)
     parser.add_argument("--personal-credentials", type=Path)
+    parser.add_argument("--personal-evidence-port", type=int)
+    parser.add_argument("--archive-job", action="append", default=[])
     args = parser.parse_args()
     if not (
         1024 <= args.listen_port <= 65535
@@ -329,13 +371,23 @@ def main() -> None:
         and args.listen_port != args.upstream_port
     ):
         parser.error("Use distinct loopback ports from 1024 to 65535")
+    if args.personal_evidence_port is not None and (
+        not 1024 <= args.personal_evidence_port <= 65535
+        or args.personal_evidence_port in {args.listen_port, args.upstream_port}
+    ):
+        parser.error("Use a distinct loopback port for sealed research")
+    if any(not re.fullmatch(r"[0-9a-f]{32}", job) for job in args.archive_job):
+        parser.error("Use original archived job identifiers")
     personal = None
+    workbench = None
     if args.personal_credentials is not None:
         from personal_portal import PersonalPortal
+        from personal_workbench import PersonalWorkbench
 
         personal = PersonalPortal(args.upstream_port, args.personal_credentials)
+        workbench = PersonalWorkbench(personal, args.personal_evidence_port, args.archive_job)
     with ThreadingHTTPServer(
-        ("127.0.0.1", args.listen_port), handler(args.upstream_port, personal)
+        ("127.0.0.1", args.listen_port), handler(args.upstream_port, personal, workbench)
     ) as server:
         server.serve_forever()
 

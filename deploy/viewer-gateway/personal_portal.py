@@ -22,6 +22,7 @@ PAPER_PATH = "/dashboards/api/personal"
 CATALOG_PATH = "/research/personal/api/catalog"
 JOBS_PATH = "/research/personal/api/jobs"
 JOB_PATH = re.compile(re.escape(JOBS_PATH) + r"/([0-9a-f]{32})")
+CANCEL_PATH = re.compile(JOB_PATH.pattern + "/cancel")
 BROWSER_COOKIE = "qtrade_public_paper_research"
 NATIVE_COOKIE = "qtrade_personal30k_s5_session"
 TEMPLATE_ID = "C0_REGULATORY_RIDGE_H5_EXACT_PARENT"
@@ -54,6 +55,7 @@ def personal_route(target: str) -> bool:
     return (
         path in {PAPER_PATH, CATALOG_PATH, JOBS_PATH}
         or JOB_PATH.fullmatch(path) is not None
+        or CANCEL_PATH.fullmatch(path) is not None
     )
 
 
@@ -277,6 +279,7 @@ class BrowserJob:
     native_id: str | None = None
     submitted_at: str | None = None
     state: str | None = None
+    terminal_reason: str | None = None
 
 
 class PersonalPortal:
@@ -513,6 +516,10 @@ class PersonalPortal:
             raise ValueError("Unknown native study detail")
         self._record(job, object_value(native["job"]))
         job.submitted_at = timestamp(native.get("submitted_at")) or job.submitted_at
+        reason = native.get("terminal_reason")
+        job.terminal_reason = (
+            reason if isinstance(reason, str) and re.fullmatch(r"[A-Z][A-Z_0-9]{1,127}", reason) else None
+        )
         result = None
         if job.state == "COMPLETED":
             detail = object_value(native["detail"])
@@ -531,10 +538,14 @@ class PersonalPortal:
             segments = object_value(detail["segments"])
             for name in ("valid", "test"):
                 segment = object_value(segments[name])
+                metrics = segment.get("full_period_metrics") or {}
                 result[name] = {
                     "completed_closes": count(segment["completed_closes"]),
                     "filled_orders": count(segment["filled_orders"]),
                     "filled_fees_cny": decimal_text(segment["filled_fees_cny"]),
+                    "net_return": decimal_text(metrics.get("total_return")),
+                    "maximum_drawdown": decimal_text(metrics.get("maximum_drawdown")),
+                    "completed_prefix_only": segment.get("completed_prefix_only") is True,
                 }
         return self._view_job(job, result)
 
@@ -544,10 +555,12 @@ class PersonalPortal:
             "id": job.public_id,
             "state": job.state,
             "submitted_at": job.submitted_at,
+            "terminal_reason": job.terminal_reason,
             "result": result,
         }
 
-    def _submit(self, headers, read_body):
+    @staticmethod
+    def _study_json(headers, read_body):
         host = headers.get("Host", "")
         if (
             not re.fullmatch(r"127\.0\.0\.1:[1-9]\d{0,4}", host)
@@ -571,6 +584,10 @@ class PersonalPortal:
             document = json.loads(body, object_pairs_hook=unique)
         except (UnicodeError, ValueError, RecursionError):
             raise PortalError(400, "研究请求格式无效。") from None
+        return document
+
+    def _submit(self, headers, read_body):
+        document = self._study_json(headers, read_body)
         if type(document) is not dict or document not in (
             {},
             {"template_id": TEMPLATE_ID},
@@ -630,6 +647,32 @@ class PersonalPortal:
             job.submitted_at = datetime.now(timezone.utc).isoformat()
             return self._view_job(job)
 
+    def _cancel(self, public_id, headers, read_body):
+        if self._study_json(headers, read_body) != {}:
+            raise PortalError(422, "取消请求不接受参数。")
+        identity = self._browser(headers)
+        with self._jobs_lock:
+            job = self._jobs.get(identity)
+            if job is None or job.native_id is None or job.public_id != public_id:
+                raise PortalError(404, "未找到该浏览器的研究任务。")
+            before = self._job_data(job)
+            if job.state in TERMINAL or job.state == "CANCEL_REQUESTED":
+                return before
+            status, raw = self._private(
+                "POST", NATIVE_ROOT + "/jobs/" + job.native_id + "/cancel", body=b"{}"
+            )
+            if status == 409:  # The worker may have finished between the two requests.
+                updated = self._job_data(job)
+                if job.state in TERMINAL or job.state == "CANCEL_REQUESTED":
+                    return updated
+                raise PortalError(409, "原研究队列未确认取消。")
+            if status not in {200, 202}:
+                raise PortalError(503, "尚未确认取消，可刷新任务状态。")
+            result = object_value(json.loads(raw))
+            no_authority(result, "live_trading_enabled", "external_order_transmission", "paper_admission")
+            self._record(job, result)
+            return self._view_job(job)
+
     def handle(self, method, target, headers, read_body):
         path, suffix, _ = target.partition("?")
         status, extra = 200, []
@@ -644,7 +687,12 @@ class PersonalPortal:
                     "job": self._submit(headers, read_body),
                 }
                 status = 202
-            elif method not in {"GET", "HEAD"}:
+            elif method == "POST" and (cancel := CANCEL_PATH.fullmatch(path)):
+                result = {
+                    "schema_version": "qtrade.public-personal-research-job.v1",
+                    "job": self._cancel(cancel.group(1), headers, read_body),
+                }
+            elif method not in {"GET", "HEAD"} or CANCEL_PATH.fullmatch(path):
                 raise PortalError(405, "此入口不支持该方法。")
             elif path == PAPER_PATH:
                 result = self._paper()

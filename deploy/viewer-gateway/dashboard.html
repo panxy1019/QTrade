@@ -151,7 +151,9 @@
   </section>
 
   <section class="panel" aria-labelledby="account-heading">
-    <div class="row"><h2 id="account-heading">账户与结算</h2><span id="settlement-note" class="helper muted"></span></div>
+    <div class="row"><h2 id="account-heading">账户与结算</h2><span id="settlement-note" class="helper muted"></span>
+      <a id="personal-settlement-link" class="market-link" href="/research/personal/#settlement" hidden>查看个人账户日更与结算</a>
+    </div>
     <dl class="details">
       <div><dt>最近结算损益 / 元</dt><dd id="daily-pnl">—</dd></div>
       <div><dt>现金 / 元</dt><dd id="cash">—</dd></div>
@@ -810,6 +812,7 @@
     request?.abort();
     request = null;
     activeAccount = account;
+    el('personal-settlement-link').hidden = account === 'top20';
     el('attribution-session').value = '';
     for (const link of all('[data-account]')) {
       if (link.dataset.account === account) link.setAttribute('aria-current', 'page');

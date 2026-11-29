@@ -9,6 +9,7 @@ from public_reads import (
     SCHEMAS,
     TOP20_PROFIT,
     TOP20_STATUS,
+    WORKBENCH,
     handler,
     project,
 )
@@ -32,6 +33,9 @@ STUDY_PAGE = "/research/personal/"
 STUDY_CATALOG = "/research/personal/api/catalog"
 STUDY_JOBS = "/research/personal/api/jobs"
 STUDY_JOB = STUDY_JOBS + "/" + "a" * 32
+STUDY_CANCEL = STUDY_JOB + "/cancel"
+PUBLIC_EXPORT = "/research/personal/api/exports/p1_daily_comparison"
+PRIVATE_EXPORT = "/research/personal/private/downloads/p4-trades"
 STUDY_SCENARIOS = "/research/personal/api/scenarios"
 GUEST_COOKIE = "qtrade_public_paper_research"
 GUEST_TAG = f"{GUEST_COOKIE}={'d' * 64}"
@@ -108,6 +112,7 @@ def viewer_projection(upstream):
                     "cookie": self.headers.get("Cookie"),
                     "origin": self.headers.get("Origin"),
                     "marker": self.headers.get("X-QTrade-Public-Study"),
+                    "owner_marker": self.headers.get("X-QTrade-Research-Owner"),
                     "authorization": "Authorization" in self.headers,
                     "host": self.headers.get("Host"),
                 }
@@ -134,13 +139,16 @@ def viewer_projection(upstream):
                 STUDY_CATALOG,
                 STUDY_JOBS,
                 STUDY_JOB,
+                WORKBENCH,
+                PUBLIC_EXPORT,
+                PRIVATE_EXPORT,
             }:
                 self.study_or_page()
             else:
                 self.read_public()
 
         def do_POST(self):
-            if self.path in {STUDY_JOBS, STUDY_SCENARIOS}:
+            if self.path in {STUDY_JOBS, STUDY_SCENARIOS, STUDY_CANCEL}:
                 self.rfile.read(int(self.headers["Content-Length"]))
                 self.study_or_page()
             else:
@@ -156,7 +164,8 @@ class PublicReadsTest(unittest.TestCase):
     def setUpClass(cls):
         cls.caddy = os.environ.get("QTRADE_CADDY", "caddy")
         digest, cls.invitee = random_account(cls.caddy, "invitee")
-        cls.accounts = {"invitee": digest}
+        owner_digest, cls.owner = random_account(cls.caddy, "owner")
+        cls.accounts = {"invitee": digest, "owner": owner_digest}
         cls.origin = cls.enterClassContext(portal(ProjectedOrigin))
         cls.projector = cls.enterClassContext(portal(viewer_projection(cls.origin)))
         cls.gateway = cls.enterClassContext(
@@ -181,6 +190,8 @@ class PublicReadsTest(unittest.TestCase):
             PERSONAL_METRICS,
             STUDY_PAGE,
             STUDY_CATALOG,
+            WORKBENCH,
+            PUBLIC_EXPORT,
         ):
             with self.subTest(path=path):
                 status, headers, raw = self.call(path, extra={"Cookie": "fixture=private"})
@@ -357,6 +368,29 @@ class PublicReadsTest(unittest.TestCase):
             self.call(STUDY_SCENARIOS + "?task=fixture", "POST", origin=ORIGIN, **args)[0], 405
         )
         self.assertEqual(self.call(STUDY_SCENARIOS)[0], 404)
+
+    def test_cancel_uses_same_origin_and_only_the_browser_job_cookie(self):
+        extra = {"Content-Type": "application/json", "Cookie": f"native=ignored; {GUEST_TAG}"}
+        code, _, raw = self.call(STUDY_CANCEL, "POST", origin=ORIGIN, extra=extra, body=b"{}")
+        self.assertEqual(code, 202)
+        data = json.loads(raw)
+        self.assertEqual(data["cookie"], GUEST_TAG)
+        self.assertEqual(data["marker"], "same-origin-v1")
+        self.assertEqual(self.call(STUDY_CANCEL, "POST", extra=extra, body=b"{}")[0], 403)
+        self.assertEqual(self.call(STUDY_CANCEL + "?x=1", "POST", origin=ORIGIN, extra=extra, body=b"{}")[0], 405)
+        self.assertEqual(self.call(STUDY_CANCEL)[0], 404)
+
+    def test_research_originals_only_use_the_authenticated_owner_boundary(self):
+        extra = {"X-QTrade-Research-Owner": "verified", "Cookie": GUEST_TAG}
+        self.assertEqual(self.call(PRIVATE_EXPORT, extra=extra)[0], 401)
+        self.assertEqual(self.call(PRIVATE_EXPORT, extra=extra, authorization=self.invitee)[0], 403)
+        code, headers, raw = self.call(PRIVATE_EXPORT, extra=extra, authorization=self.owner)
+        self.assertEqual(code, 200)
+        self.assertEqual(headers.get("Cache-Control"), "private, no-store")
+        data = json.loads(raw)
+        self.assertEqual(data["owner_marker"], "verified")
+        self.assertIsNone(data["cookie"])
+        self.assertFalse(data["authorization"])
 
     def test_public_session_is_unauthenticated_even_if_a_native_cookie_was_sent(self):
         code, headers, raw = self.call(SESSION, extra={"Cookie": "qtrade_research_session=fixture"})

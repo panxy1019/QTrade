@@ -110,6 +110,7 @@ class FakePersonalPortal(PersonalPortal):
         self.bad_csv_binding = False
         self.lose_submit_once = False
         self.token = secrets.token_hex(24)
+        self.cancelled = set()
 
     @staticmethod
     def response(value, status=200, attr=None):
@@ -184,6 +185,13 @@ class FakePersonalPortal(PersonalPortal):
                 },
                 202,
             )
+        if method == "POST" and path.endswith("/cancel"):
+            job_id = path.removeprefix(NATIVE_ROOT + "/jobs/").removesuffix("/cancel")
+            if job_id in self.jobs.values() and body == b"{}":
+                self.cancelled.add(job_id)
+                return self.response({
+                    **RESEARCH, "job_id": job_id, "template_id": TEMPLATE_ID, "state": "CANCELLED",
+                })
         if path.startswith(NATIVE_ROOT + "/jobs/") and method == "GET":
             job_id = path.removeprefix(NATIVE_ROOT + "/jobs/")
             if job_id in self.jobs.values():
@@ -196,7 +204,7 @@ class FakePersonalPortal(PersonalPortal):
                         "job": {
                             "job_id": job_id,
                             "template_id": TEMPLATE_ID,
-                            "state": "RUNNING",
+                            "state": "CANCELLED" if job_id in self.cancelled else "RUNNING",
                             **RESEARCH,
                         },
                     }
@@ -363,6 +371,22 @@ class PersonalPortalTests(unittest.TestCase):
         self.assertEqual(status, 202)
         self.assertEqual(len(self.portal.jobs), 1)
         self.assertEqual(public["job"]["id"], next(iter(self.portal.jobs)))
+
+    def test_cancel_only_reaches_same_browser_owned_nonterminal_job(self):
+        owned, other = self.browser(), self.browser()
+        _, created, _ = self.post(cookie=owned)
+        route = JOBS_PATH + "/" + created["job"]["id"] + "/cancel"
+        for cookie in (None, other):
+            self.assertEqual(self.call("POST", route, b"{}", cookie)[0], 404)
+        self.assertEqual(self.call("POST", route, b'{"x":1}', owned)[0], 422)
+        self.assertEqual(self.call("POST", route, b"{}", owned, {"Origin": "https://elsewhere.test"})[0], 403)
+        self.assertEqual(self.get(route, owned)[0], 405)
+        self.assertEqual(self.portal.cancelled, set())
+        for _ in range(2):
+            code, value, _ = self.call("POST", route, b"{}", owned)
+            self.assertEqual((code, value["job"]["state"]), (200, "CANCELLED"))
+        native_id, = self.portal.jobs.values()
+        self.assertEqual(self.portal.calls.count(("POST", NATIVE_ROOT + "/jobs/" + native_id + "/cancel")), 1)
 
 
 if __name__ == "__main__":

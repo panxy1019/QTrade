@@ -36,6 +36,12 @@ header{display:block;background:#102d35;color:#fff;border:0;padding:0}header .fr
   .decision { border-left: 3px solid #167c70; padding: 0 0 0 12px; }
   .window-control { display: flex; align-items: center; gap: 10px; margin: 12px 0; max-width: max-content; }
   .history-chart { width: 100%; max-height: 275px; }
+  .downloads { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; padding: 0; }
+  .source-headlines small { color: #52667a; display: block; margin-top: 4px; }
+  .source-headlines li { margin: 13px 0; }
+  .job-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
+  .job-actions button { background: white; color: #047367; }
+  .audit-ids dd { font: inherit; overflow-wrap: anywhere; }
   @media (max-width: 720px) { .feature-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -49,6 +55,8 @@ header{display:block;background:#102d35;color:#fff;border:0;padding:0}header .fr
 <nav class="research-nav" aria-label="个人研究栏目">
   <a href="#models" data-research-section="models">模型与因子</a>
   <a href="#backtests" data-research-section="backtests">策略与回测</a>
+  <a href="#premarket" data-research-section="premarket">盘前与数据</a>
+  <a href="#settlement" data-research-section="settlement">日更与结算</a>
   <a href="#experiments" data-research-section="experiments">模拟实验</a>
 </nav>
 <p id="archive-status" class="archive-status" role="status"></p>
@@ -83,6 +91,22 @@ header{display:block;background:#102d35;color:#fff;border:0;padding:0}header .fr
       <article><h3>S2 研究对照</h3><p>最多 5 股，每 20 个交易会话复核。S0、S1 和 S2 的正常持有规则为 5 至 20 个会话。</p></article>
     </div>
   </section>
+  <section aria-labelledby="sealed-heading">
+    <h2 id="sealed-heading">P1／P2 封存研究</h2>
+    <p id="sealed-status" role="status">正在读取原始封存报告。</p>
+    <div id="sealed-windows" hidden>
+      <label class="window-control">历史窗口
+        <select id="sealed-window"><option value="valid">2025 验证窗口</option><option value="test">2026 已观察窗口</option></select>
+      </label>
+      <p id="sealed-window-dates"></p>
+      <div id="sealed-results" class="scroll" tabindex="0" aria-label="P1／P2 回测结果"></div>
+      <h3>停止新增买入区间</h3>
+      <div id="sealed-stops" class="scroll" tabindex="0" aria-label="停止新增买入区间"></div>
+      <h3>买入归因</h3>
+      <div id="sealed-attribution" class="scroll" tabindex="0" aria-label="买入归因"></div>
+      <ul id="sealed-downloads" class="downloads" aria-label="下载封存 CSV"></ul>
+    </div>
+  </section>
   <section aria-labelledby="p3-heading">
     <h2 id="p3-heading">P3 候选历史评估</h2>
     <p>包含首轮、季度更新、MA60 和滑点场景。评价数据涵盖 2025 年及 2026 年已观察历史。</p>
@@ -103,14 +127,78 @@ header{display:block;background:#102d35;color:#fff;border:0;padding:0}header .fr
   <section aria-labelledby="replay-archive-heading">
     <h2 id="replay-archive-heading">C0 冻结重放档案</h2>
     <p id="replay-archive-status"></p>
+    <p>两个窗口分别从空仓开始，沿用父研究预测及冻结费用情景。佣金按 5 基点，最低费用等按原情景计算。</p>
     <div id="replay-summary" class="scroll" tabindex="0" aria-label="冻结重放结果，可横向滚动"></div>
     <div id="replay-curve" hidden>
-      <label class="window-control">净值走势
-        <select id="replay-window"><option value="valid">2025 验证窗口</option><option value="test">2026 已观察窗口</option></select>
-      </label>
+      <div class="controls">
+        <label class="window-control">历史窗口
+          <select id="replay-window"><option value="valid">2025 验证窗口</option><option value="test">2026 已观察窗口</option></select>
+        </label>
+        <label class="window-control">图表
+          <select id="replay-series"><option value="nav">净值与现金基准</option><option value="cash">现金占比</option></select>
+        </label>
+      </div>
       <canvas id="replay-chart" class="history-chart" width="960" height="225" role="img" aria-label="C0 冻结重放净值走势"></canvas>
       <p id="replay-curve-dates"></p>
+      <div id="replay-holdings" hidden>
+        <label class="window-control">查看收盘持仓 <select id="replay-session"></select></label>
+        <p id="replay-holdings-status"></p>
+        <div id="replay-positions" class="scroll" tabindex="0" aria-label="收盘持仓与 FIFO 会话年龄"></div>
+        <p>价格采用账本收盘估值，停牌采用账本承接价格。FIFO 无法匹配时显示待核对。</p>
+      </div>
     </div>
+    <p id="replay-parent"></p>
+    <details id="replay-audit" hidden><summary>重放审计详情</summary><dl id="replay-audit-ids" class="audit-ids"></dl></details>
+    <details id="replay-history" hidden><summary>原任务历史</summary>
+      <div id="archived-jobs" class="scroll" tabindex="0" aria-label="原重放任务历史"></div>
+    </details>
+    <details><summary>下载研究原件（站点所有者）</summary>
+      <ul id="research-exports" class="downloads"></ul>
+    </details>
+  </section>
+</div>
+
+<div id="research-premarket" hidden>
+  <section aria-labelledby="news-heading">
+    <h2 id="news-heading">盘前新闻</h2>
+    <p id="news-status" role="status">正在读取盘前记录。</p>
+    <p id="news-schedule"></p>
+    <ul id="news-headlines" class="source-headlines"></ul>
+    <details id="news-sources" hidden><summary>消息来源与覆盖</summary>
+      <p id="news-topics"></p>
+      <div id="news-source-table" class="scroll" tabindex="0" aria-label="消息来源与覆盖"></div>
+    </details>
+  </section>
+  <section aria-labelledby="receipt-heading">
+    <h2 id="receipt-heading">C0 研究数据回执</h2>
+    <p id="receipt-status" role="status">正在读取 C0 数据回执。</p>
+    <div id="receipt-table" class="scroll" tabindex="0" aria-label="各来源的覆盖与最新日期"></div>
+    <p>覆盖按实际价格或来源确认的停牌记录核对。</p>
+  </section>
+  <section>
+    <h2>关注主题</h2>
+    <p>半导体、通信、元器件、有色、黄金、新能源、锂电、光伏、军工、传媒。</p>
+    <p>主题历史成员待核验，策略分支暂停开放。</p>
+  </section>
+</div>
+
+<div id="research-settlement" hidden>
+  <section aria-labelledby="settlement-heading">
+    <h2 id="settlement-heading">个人账户日更与结算</h2>
+    <p>信号与交易意图先冻结，交易会话结束后使用真实行情结算模拟成交。各账户分别按其已确认会话展示。</p>
+    <p id="settlement-status" role="status">正在核对个人账本。</p>
+    <div id="settlement-accounts" class="scroll" tabindex="0" aria-label="两个账户的账本摘要"></div>
+    <h3>行情同步</h3>
+    <div id="settlement-market" class="scroll" tabindex="0" aria-label="账户行情同步"></div>
+    <h3>下一动作与风控</h3>
+    <div id="settlement-intents" class="scroll" tabindex="0" aria-label="下一交易动作和风控状态"></div>
+    <details id="settlement-rejections" hidden><summary>最近的成交拒绝</summary>
+      <div id="settlement-rejection-table" class="scroll" tabindex="0" aria-label="成交拒绝记录"></div>
+    </details>
+    <details><summary>下载账户 CSV（站点所有者）</summary>
+      <ul id="account-exports" class="downloads"></ul>
+    </details>
+    <p><a href="/dashboards/#personal">查看个人模拟收益与持仓</a></p>
   </section>
 </div>
 
@@ -123,7 +211,14 @@ header{display:block;background:#102d35;color:#fff;border:0;padding:0}header .fr
 <output id="result" aria-live="polite"></output></section>
 <section><h2>冻结策略重放</h2><p>使用既有的预测与交易费用规则，对已观察的历史执行诊断重放。</p>
 <p id="health" role="status">正在读取研究队列…</p><button type="button" id="replay" disabled>提交重放</button>
-<p id="replay-status" role="status"></p><ul id="jobs" aria-label="本浏览器提交的重放"></ul></section>
+<p id="replay-status" role="status"></p><ul id="jobs" aria-label="本浏览器提交的重放"></ul>
+<div id="job-detail" hidden>
+  <h3>任务详情</h3>
+  <p id="job-detail-status" role="status"></p>
+  <div id="job-result" class="scroll" tabindex="0" aria-label="本次任务的结果"></div>
+  <div class="job-actions"><button type="button" id="cancel-job" hidden>取消此任务</button></div>
+</div>
+</section>
 </div>
 </main>
 <script type="application/json" id="research-archive">null</script>
@@ -132,7 +227,7 @@ const byId=id=>document.getElementById(id);
 const base='/research/personal/api/';
 const fmt=new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 async function api(path,body){
-  const options={cache:'no-store',credentials:'same-origin'};
+  const options={cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(28000)};
   if(body!==undefined) Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const response=await fetch(base+path,options);
   const value=await response.json().catch(()=>({}));
@@ -154,7 +249,7 @@ byId('scenario').addEventListener('submit',async event=>{
     panel.replaceChildren(title,dl);
   }catch(error){panel.textContent='模拟未完成：'+error.message}finally{byId('calculate').disabled=false}
 });
-const states={HALTED:'已停机，等待对账',OFFLINE:'执行器离线',READY:'可提交',RECONCILIATION_REQUIRED:'等待对账',PENDING_VALIDATION:'待验证',VALIDATING:'验证中',RUNNING:'运行中',COMPLETED:'已完成',REJECTED:'已拒绝',FAILED:'失败',CANCELLED:'已取消'};
+const states={HALTED:'已停机，等待对账',OFFLINE:'执行器离线',READY:'可提交',RECONCILIATION_REQUIRED:'等待对账',PENDING_VALIDATION:'待验证',VALIDATING:'验证中',RUNNING:'运行中',CANCEL_REQUESTED:'已请求取消',COMPLETED:'已完成',REJECTED:'已拒绝',FAILED:'失败',CANCELLED:'已取消',VERIFIED:'已核验',STALE:'已过期',HISTORICAL:'历史记录',PARTIAL:'部分完成',COMPLETE:'完整',WAITING_REAL_CLOSE:'等待真实收盘',RETRYING_DATA_OR_ACCOUNT:'等待行情或账户恢复',WAITING_SESSION_MARKET_DATA:'等待目标会话行情',SETTLEMENT_REQUIRES_RECONCILIATION:'结算待对账',NO_CONFIRMED_SESSION:'今日无已确认会话',TRIGGERED:'已触发',NOT_TRIGGERED:'未触发'};
 const countFmt = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 0});
 const clockFmt = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'short'});
 const hasNumber = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
@@ -164,10 +259,17 @@ const count = value => hasNumber(value) ? countFmt.format(Number(value)) : '—'
 const clock = value => value && Number.isFinite(Date.parse(value)) ? clockFmt.format(new Date(value)) : '—';
 const names = {native9: 'native9', alpha158: 'Alpha158', ridge: 'Ridge', lightgbm: 'LightGBM', momentum20: '动量 20', reversal5: '反转 5'};
 const windows = {valid: '2025 验证窗口', test: '2026 已观察窗口'};
-const archive = JSON.parse(byId('research-archive').textContent);
+const fallback = JSON.parse(byId('research-archive').textContent);
+let archive = fallback?.archive || fallback;
+let sealed;
+const statusName = value => states[value] || value || '—';
+const accountName = key => key === 'p4' ? '个人 P4' : '个人 P3/C0';
 
 function table(id, headings, rows) {
-  if (!rows.length) return;
+  if (!rows.length) {
+    byId(id).replaceChildren();
+    return;
+  }
   const element = document.createElement('table');
   const header = element.createTHead().insertRow();
   for (const name of headings) {
@@ -194,16 +296,24 @@ function results(id, group) {
 function drawReplay() {
   const run = archive?.replay?.windows[byId('replay-window').value];
   if (!run) return;
+  const cashView = byId('replay-series').value === 'cash';
+  const key = cashView ? 2 : 1;
   const canvas = byId('replay-chart');
+  const values = run.curve.map(point => hasNumber(point[key]) ? Number(point[key]) : null);
+  const confirmed = values.filter(value => value !== null);
+  canvas.hidden = !confirmed.length;
+  if (canvas.hidden) {
+    byId('replay-curve-dates').textContent = '暂无已确认收盘可绘图。';
+    return;
+  }
   if (!canvas.clientWidth) return;
   canvas.width = canvas.clientWidth;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const values = run.curve.map(point => hasNumber(point[1]) ? Number(point[1]) : null);
-  const confirmed = values.filter(value => value !== null);
-  if (!confirmed.length) return;
-  const low = Math.min(...confirmed);
-  const span = Math.max(Math.max(...confirmed) - low, 1);
+  const benchmark = cashView || !hasNumber(archive.replay.capital_cny) ? null : Number(archive.replay.capital_cny);
+  if (benchmark !== null) confirmed.push(benchmark);
+  const low = cashView ? 0 : Math.min(...confirmed);
+  const span = cashView ? 1 : Math.max(Math.max(...confirmed) - low, 1);
   const pad = 23;
   const left = 90;
   const dx = (canvas.width - left - pad) / Math.max(values.length - 1, 1);
@@ -217,7 +327,17 @@ function drawReplay() {
     ctx.lineTo(canvas.width - pad, y);
     ctx.stroke();
     ctx.fillStyle = '#536b74';
-    ctx.fillText(cny(low + span * tick), 2, y + 4);
+    ctx.fillText((cashView ? pct : cny)(low + span * tick), 2, y + 4);
+  }
+  if (benchmark !== null) {
+    const y = canvas.height - pad - ((benchmark - low) / span) * (canvas.height - 2 * pad);
+    ctx.strokeStyle = '#855926';
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(canvas.width - pad, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
   ctx.strokeStyle = '#047367';
   ctx.lineWidth = 2;
@@ -235,15 +355,39 @@ function drawReplay() {
     gap = false;
   });
   ctx.stroke();
-  byId('replay-curve-dates').textContent = `${run.start_session} 至 ${run.end_session} · ${count(run.completed_closes)} 个已确认收盘`;
+  canvas.setAttribute('aria-label', cashView ? 'C0 每日现金占比' : 'C0 净值与起始现金基准');
+  byId('replay-curve-dates').textContent = `${run.start_session} 至 ${run.end_session} · ${count(run.completed_closes)} 个已确认收盘`
+    + (benchmark === null ? '' : ` · 虚线为全现金基准 ${cny(benchmark)} 元`);
 }
 
-function populateArchive() {
+function replayPositions(updateSessions = false) {
+  const run = archive?.replay?.windows[byId('replay-window').value];
+  byId('replay-holdings').hidden = !run?.holdings || !run.curve.length;
+  if (byId('replay-holdings').hidden) return;
+  const select = byId('replay-session');
+  if (updateSessions) {
+    const selected = select.value;
+    select.replaceChildren(...run.curve.map(([day]) => new Option(day, day)));
+    select.value = run.curve.some(([day]) => day === selected) ? selected : run.end_session;
+  }
+  const positions = run.holdings[select.value] || [];
+  const point = run.curve.find(([day]) => day === select.value);
+  byId('replay-holdings-status').textContent = (point ? `收盘现金占比 ${pct(point[2])}。` : '')
+    + (positions.length ? '' : '该会话收盘空仓。');
+  table('replay-positions', ['证券代码', '股数', '收盘价（元）', 'FIFO 持有会话'],
+    positions.map(([code, quantity, close, ages]) => [
+      code, count(quantity), cny(close), ages ? (ages[0] === ages[1] ? ages[0] : ages.join('–')) : '待核对',
+    ]));
+}
+
+function populateArchive(live = false) {
   if (archive?.schema_version !== 'qtrade.personal-research-summary.v1') {
     byId('archive-status').textContent = '当前部署尚未载入个人研究档案。';
     return;
   }
-  byId('archive-status').textContent = `研究档案于 ${clock(archive.observed_at)} 读取（上海时间）。`;
+  byId('archive-status').textContent = `研究档案于 ${clock(archive.observed_at)} 读取（上海时间）。`
+    + (live ? '' : '当前展示已核对的档案副本。');
+  byId('model-totals').replaceChildren();
   for (const [label, value] of [
     ['模型组', archive.model_count], ['实际拟合', archive.fit_count],
     ['候选历史评估', archive.p3.metrics.length], ['同规则因子对照', archive.p4.metrics.length]
@@ -265,24 +409,194 @@ function populateArchive() {
   const shared = archive.comparison;
   byId('comparison-window').textContent = shared?.state === 'COMPLETED'
     ? `${shared.start_session} 至 ${shared.end_session} · ${count(shared.common_sessions)} 个共同会话。收益率按各账户的区间起点净值计算。`
+      + (shared.initial_holdings_note || '')
     : '共同会话尚待账本确认。';
-  if (shared?.state === 'COMPLETED') {
-    table('shared-window', ['账户', '期初净值（元）', '期初股票市值（元）', '期末净值（元）', '区间损益（元）', '区间收益', '区间回撤', '费用（元）'],
-      shared.accounts.map(row => [row.account === 'p4' ? '个人 P4' : '个人 P3/C0', cny(row.opening_nav_cny),
-        cny(row.opening_stock_market_value_cny), cny(row.closing_nav_cny), cny(row.net_profit_cny), pct(row.net_return),
-        pct(row.common_max_drawdown), cny(row.transaction_fees_cny)]));
-  }
+  table('shared-window', ['账户', '期初净值（元）', '期初股票市值（元）', '期末净值（元）', '区间损益（元）', '区间收益',
+    '共同区间回撤', '账户最大回撤', '平均股票暴露', '费用（元）'],
+  shared?.state === 'COMPLETED' ? shared.accounts.map(row => [accountName(row.account), cny(row.opening_nav_cny),
+    cny(row.opening_stock_market_value_cny), cny(row.closing_nav_cny), cny(row.net_profit_cny), pct(row.net_return),
+    pct(row.common_max_drawdown), pct(row.account_max_drawdown), pct(row.mean_stock_exposure), cny(row.transaction_fees_cny)]) : []);
   const replay = archive.replay;
   byId('replay-archive-status').textContent = replay
     ? `已归档。父模型拟合 ${count(replay.parent_model_fits)} 次，本次重放新增拟合 ${count(replay.model_fits)} 次。`
     : '暂无完成的冻结重放。';
-  if (replay) {
-    table('replay-summary', ['窗口', '日期', '交易会话', '净收益', '最大回撤', '平均现金占比', '费用（元）', '成交'],
-      Object.entries(replay.windows).map(([key, row]) => [windows[key], row.start_session + ' 至 ' + row.end_session,
-        count(row.completed_closes), pct(row.net_return), pct(row.max_drawdown), pct(row.mean_cash), cny(row.fees), count(row.fills)]));
-    byId('replay-curve').hidden = false;
-    byId('replay-window').addEventListener('change', drawReplay);
+  byId('replay-curve').hidden = !replay;
+  table('replay-summary', ['窗口', '日期', '已确认收盘', '净收益', '最大回撤', '平均现金占比', '费用（元）', '成交',
+    '空仓收盘', '最大持股数', '首次停止新增', '停止原因', '覆盖'],
+    replay ? Object.entries(replay.windows).map(([key, row]) => [windows[key],
+      row.start_session && (row.start_session + ' 至 ' + row.end_session),
+      count(row.completed_closes), pct(row.net_return), pct(row.max_drawdown), pct(row.mean_cash), cny(row.fees), count(row.fills),
+      count(row.empty_closes), count(row.max_positions), row.first_stop_new_session, row.first_stop_new_reason,
+      row.completed_prefix_only ? '仅已完成前缀 · ' + statusName(row.reason || row.state) : '完整窗口']) : []);
+  const proof = replay?.parent_comparison;
+  byId('replay-parent').textContent = proof
+    ? `父预测字节${proof.prediction_equal ? '一致' : '未确认一致'}，执行窗口与经济结果${proof.economics_equal ? '一致' : '未确认一致'}。`
+    : '';
+  byId('replay-audit').hidden = !replay?.audit;
+  if (replay?.audit) {
+    byId('replay-audit-ids').replaceChildren(...[
+      ['result_id', '重放结果'], ['parent_result_id', '父研究结果'], ['prediction_sha256', '冻结预测 SHA-256'],
+    ].flatMap(([key, label]) => {
+      const term = document.createElement('dt'), value = document.createElement('dd');
+      term.textContent = label;
+      value.textContent = replay.audit[key] || '待核对';
+      return [term, value];
+    }));
   }
+  byId('replay-history').hidden = !archive.jobs?.length;
+  table('archived-jobs', ['提交时间（上海）', '状态', '终态原因'],
+    (archive.jobs || []).map(job => [clock(job.submitted_at), statusName(job.state), job.terminal_reason]));
+  replayPositions(true);
+  drawReplay();
+}
+
+function links(id, root, entries) {
+  const items = entries.map(([alias, label]) => {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = root + alias;
+    link.textContent = label;
+    item.append(link);
+    return item;
+  });
+  byId(id).replaceChildren(...items);
+}
+
+const sealedNames = {
+  c0_paid: 'P1 · C0 原始费率', native_zero: 'P1 · 原生零费',
+  etf_benchmark: 'P1 · SH510300 买入持有', PARENT_C0: 'P2 · C0 基线',
+  BUFFER_ONLY: 'P2 · 换手缓冲', COST_GATE_ONLY: 'P2 · 成本门槛', BUFFER_PLUS_COST: 'P2 · 缓冲 + 成本门槛',
+};
+const sealedDownloads = {
+  p1_daily_comparison: 'P1 逐日对照 CSV', p2_strategy_comparison: 'P2 策略对照 CSV',
+  p2_daily_attribution: 'P2 逐日归因 CSV', p2_stop_periods: '停止新增区间 CSV',
+  signal_quality_summary: '信号质量 CSV',
+};
+const ownerPath = '/research/personal/private/downloads/';
+links('research-exports', ownerPath, [
+  ['p3-metrics', 'P3 指标 CSV'], ['p3-daily', 'P3 逐日 CSV'], ['p3-trades', 'P3 成交 CSV'],
+  ['replay-acceptance', 'C0 验收原件'], ['replay-predictions', '冻结预测 Parquet'],
+  ['replay-valid-positions', '2025 持仓原件'], ['replay-valid-execution-orders', '2025 订单原件'],
+  ['replay-test-positions', '2026 持仓原件'], ['replay-test-execution-orders', '2026 订单原件'],
+]);
+links('account-exports', ownerPath, Object.entries({p4: 'P4', c0: 'P3/C0'}).flatMap(([key, name]) => [
+  [key + '-daily', name + ' 日账 CSV'], [key + '-trades', name + ' 成交 CSV'],
+  [key + '-signals', name + ' 信号 CSV'],
+]));
+
+function showSealed() {
+  if (!sealed) return;
+  byId('sealed-windows').hidden = false;
+  const segment = sealed.segments[byId('sealed-window').value];
+  byId('sealed-window-dates').textContent = segment.start_session + ' 至 ' + segment.end_session;
+  table('sealed-results', ['方案', '状态', '期末净值（元）', '净收益', '最大回撤', '费用（元）', '平均现金占比', '成交', '空操作'],
+    segment.results.map(row => [sealedNames[row.id] || row.id, statusName(row.status), cny(row.final_nav_cny), pct(row.net_return),
+      pct(row.max_drawdown), cny(row.fees_cny), pct(row.mean_cash_fraction), count(row.filled_orders), row.no_op ? '是' : '否']));
+  table('sealed-stops', ['触发类型', '状态', '首次会话', '拦截新增意图', '触发前现金均值', '触发后现金均值', '说明'],
+    segment.stop_new_periods.map(row => [({VALUATION_RECONCILIATION:'估值对账', DRAWDOWN_RISK:'回撤风控'})[row.kind] || row.kind,
+      statusName(row.state), row.first_session, count(row.blocked_new_intents), pct(row.mean_cash_fraction_before),
+      pct(row.mean_cash_fraction_after), row.reason]));
+  const a = segment.attribution;
+  table('sealed-attribution', ['候选记录', '新增买入意图', '买入成交', '现金或整手约束拦截'],
+    [[count(a.candidate_rows), count(a.new_buy_intents), count(a.filled_buy_orders), count(a.cash_or_lot_blocks)]]);
+  links('sealed-downloads', base + 'exports/', sealed.downloads.map(alias => [alias, sealedDownloads[alias]]));
+}
+
+const listed = values => values?.filter(Boolean).join('、') || '—';
+function showNews(news) {
+  const snapshot = news.snapshot;
+  const schedule = news.schedule;
+  byId('news-status').textContent = snapshot
+    ? `${snapshot.session} · ${statusName(snapshot.status)} · ${statusName(snapshot.freshness)} · 抓取 ${clock(snapshot.observed_at)}（上海）`
+    : '暂无已记录的盘前快照。';
+  const next = schedule.next_collection_at ? `下次计划抓取 ${clock(schedule.next_collection_at)}（上海）` : '';
+  byId('news-schedule').textContent = snapshot
+    ? `${statusName(schedule.state)}。采集窗口 ${clock(snapshot.window_start)} 至 ${clock(snapshot.cutoff_at)}，决策截止 ${clock(snapshot.decision_deadline_at)}。${next}`
+      + (snapshot.headlines_truncated ? `。原快照截断 ${count(snapshot.headlines_truncated)} 条` : '')
+    : next;
+  byId('news-headlines').replaceChildren();
+  byId('news-sources').hidden = !snapshot;
+  if (!snapshot) return;
+  const sources = new Map(snapshot.sources.map(row => [row.id, row.label]));
+  for (const row of snapshot.items) {
+    const li = document.createElement('li');
+    const title = document.createElement(row.url ? 'a' : 'span');
+    title.textContent = row.title;
+    if (row.url) {
+      title.href = row.url;
+      title.rel = 'noopener noreferrer';
+      title.target = '_blank';
+    }
+    const caption = document.createElement('small');
+    caption.textContent = `${sources.get(row.source_id) || row.source_id} · 发布 ${clock(row.published_at)} · 首次观测 ${clock(row.first_observed_at)} · 标签 ${listed([...row.topics, ...row.risk_tags])}`;
+    li.append(title, caption);
+    byId('news-headlines').append(li);
+  }
+  byId('news-topics').textContent = snapshot.topics.map(row => row.label + ' ' + count(row.count) + ' 条').join(' · ');
+  table('news-source-table', ['来源', '状态', '观测时间（上海）', '抓取', '窗口内', '无日期', '范围外', '原因'],
+    snapshot.sources.map(row => [row.label, statusName(row.status), clock(row.observed_at), count(row.fetched_count),
+      count(row.in_window_count), count(row.undated_count), count(row.out_of_scope_count), row.error_code]));
+}
+
+function showReceipt(receipt) {
+  byId('receipt-status').textContent = `研究回执 ${receipt.requested_target_session || '—'} · ${statusName(receipt.receipt_state)} · ${statusName(receipt.freshness)}。预期目标日 ${receipt.expected_target_session || '—'}，最近检查 ${clock(receipt.checked_at)}（上海）。`;
+  table('receipt-table', ['数据种类', '来源', '覆盖状态', '时效', '最新可用', '最新完整', '已覆盖／应覆盖', '缺失', '失败', '原因'],
+    receipt.sources.map(row => [row.data_kind, row.source_id, statusName(row.coverage_state), statusName(row.freshness),
+      row.latest_available_session, row.latest_complete_session, count(row.coverage.covered) + ' / ' + count(row.coverage.expected),
+      count(row.coverage.missing), count(row.coverage.failed), listed(row.reason_codes)]));
+}
+
+function showOperations(operations) {
+  byId('settlement-status').textContent = `账本读取于 ${clock(operations.observed_at)}（上海时间）。`;
+  const pairs = Object.entries(operations.accounts);
+  table('settlement-accounts', ['账户', '已结算日', 'CSV 确认至', '信号生成（上海）', '最近确认净值（元）', '当前股票暴露',
+    '平均股票暴露', '交易会话', '订单', '冻结意图', '模拟成交', '估值待核对'],
+    pairs.map(([key, row]) => [accountName(key), row.last_processed_session, row.csv_through_session,
+      clock(row.latest_signal_generated_at), cny(row.last_confirmed_nav_cny), pct(row.stock_exposure), pct(row.mean_stock_exposure),
+      count(row.completed_real_sessions), count(row.native_order_count), count(row.frozen_intent_count),
+      count(row.simulated_fill_count), row.valuation_uncertain ? '是' : '否']));
+  table('settlement-market', ['账户', '状态', '最近可用行情', '目标收盘日', '覆盖会话', '已观测／应观测',
+    '覆盖观测（上海）', '下次计划采集（上海）', '阻塞原因'],
+    pairs.map(([key, row]) => [accountName(key), statusName(row.data.state), row.data.last_source_session,
+      row.data.target_closed_session, row.coverage.session, count(row.coverage.actual_observed_symbols) + ' / ' + count(row.coverage.expected_symbols),
+      clock(row.coverage.observed_at), clock(row.data.next_collection_at), row.data.reason]));
+  table('settlement-intents', ['账户', '下一目标会话', '意图生成（上海）', '信号依据会话', '动作状态', '风控', '结算阻塞', '原因'],
+    pairs.map(([key, row]) => {
+      const risk = Object.entries({warning:'预警', stop_new:'停止新增', halted:'停机', data_pause:'数据暂停'})
+        .filter(([name]) => row.risk[name] === true).map(([, label]) => label);
+      const block = row.operational_block;
+      return [accountName(key), row.next_action.session, clock(row.next_action.intent_generated_at),
+        row.next_action.source_signal_session, statusName(row.next_action.state),
+        risk.length ? risk.join('、') : row.risk.session && '未触发', block.state && statusName(block.state) + ' · ' + (block.session || '—'),
+        listed([block.reason, row.risk.reason, row.risk.data_pause_reason, row.next_action.reason])];
+    }));
+  const rejections = pairs.flatMap(([key, row]) => row.rejections.map(item => [
+    accountName(key), item.session, item.instrument, item.side, item.reason_code || item.reason, statusName(item.status),
+  ]));
+  byId('settlement-rejections').hidden = !rejections.length;
+  table('settlement-rejection-table', ['账户', '会话', '证券', '方向', '原因', '状态'], rejections);
+}
+
+function populateWorkbench(value, live) {
+  if (value?.schema_version !== 'qtrade.personal-workbench.v1') return false;
+  if (value.archive) archive = value.archive;
+  populateArchive(live && Boolean(value.archive));
+  if (value.sealed) {
+    sealed = value.sealed;
+    byId('sealed-status').textContent = '封存于 ' + clock(sealed.generated_at) + '（上海时间）。2026 窗口为已观察历史。';
+    showSealed();
+  } else {
+    byId('sealed-status').textContent = '原封存报告暂不可用。' + (sealed ? '表格来自上次核对。' : '');
+  }
+  for (const [section, render, id, label] of [
+    ['news', showNews, 'news-status', '盘前快照'],
+    ['receipts', showReceipt, 'receipt-status', '研究数据回执'],
+    ['operations', showOperations, 'settlement-status', '个人账本'],
+  ]) {
+    if (value[section]) render(value[section]);
+    else byId(id).textContent = label + '暂不可用。';
+  }
+  return true;
 }
 
 function switchSection() {
@@ -296,26 +610,114 @@ function switchSection() {
     else link.removeAttribute('aria-current');
   }
   if (selected === 'backtests') drawReplay();
+  if (selected === 'experiments' && !busy) refreshQueue();
 }
 
-let busy=false;
-async function refresh(){
+let busy=false, queueReading=false, selectedJob=null;
+const cancellable = new Set(['PENDING_VALIDATION', 'VALIDATING', 'RUNNING']);
+
+function showJob(job) {
+  byId('job-detail').hidden = false;
+  byId('job-detail-status').textContent =
+    [statusName(job.state), clock(job.submitted_at), job.terminal_reason].filter(Boolean).join(' · ');
+  byId('cancel-job').hidden = !cancellable.has(job.state);
+  byId('cancel-job').disabled = busy;
+  table('job-result', ['窗口', '已确认收盘', '成交', '费用（元）', '费后收益', '最大回撤', '覆盖'],
+    Object.entries(job.result || {}).map(([window, row]) => [
+      windows[window], count(row.completed_closes), count(row.filled_orders), cny(row.filled_fees_cny), pct(row.net_return),
+      pct(row.maximum_drawdown), row.completed_prefix_only ? '仅已完成前缀' : '完整窗口',
+    ]));
+}
+
+async function readJob(id) {
+  selectedJob = id;
+  try {
+    const value = await api('jobs/' + id);
+    if (selectedJob === id) showJob(value.job);
+  } catch(error) {
+    byId('replay-status').textContent = error.message;
+  }
+}
+
+async function refreshQueue(){
+  if (queueReading) return;
+  queueReading = true;
   try{
     const cat=await api('catalog');
-    const state=cat.worker_state||cat.worker?.state||cat.state;
-    byId('health').textContent=cat.available?'队列可用。':'队列状态：'+(states[state]||'暂不可提交');
+    byId('health').textContent=cat.available?'队列可用。':'队列状态 · '+statusName(cat.state);
     byId('replay').disabled=busy||!cat.available;
     const value=await api('jobs');const list=byId('jobs');list.replaceChildren();
-    for(const job of value.jobs||[]){const li=document.createElement('li');li.textContent=`${job.submitted_at||''} · ${states[job.state]||job.state} · ${job.id}`;list.append(li)}
-  }catch(error){byId('replay').disabled=true;byId('health').textContent='研究队列读取失败：'+error.message}
+    for (const job of value.jobs || []) {
+      const li = document.createElement('li'), button = document.createElement('button');
+      li.className = 'job-actions';
+      li.append(`${clock(job.submitted_at)} · ${statusName(job.state)}`);
+      button.type = 'button';
+      button.textContent = '查看任务';
+      button.onclick = () => readJob(job.id);
+      li.append(button);
+      list.append(li);
+      if (selectedJob === job.id) showJob(job);
+    }
+  }catch(error){byId('replay').disabled=true;byId('health').textContent='研究队列读取失败。'+error.message}
+  finally { queueReading = false; }
 }
 byId('replay').onclick=async()=>{
   busy=true;byId('replay').disabled=true;
-  try{const value=await api('jobs',{});byId('replay-status').textContent='已提交重放 '+value.job.id}
-  catch(error){byId('replay-status').textContent='提交结果：'+error.message}finally{busy=false;await refresh()}
+  try{
+    const value=await api('jobs',{});
+    selectedJob = value.job.id;
+    byId('replay-status').textContent='已提交重放。';
+    showJob(value.job);
+  }catch(error){byId('replay-status').textContent=error.message}finally{busy=false;await refreshQueue()}
 };
-populateArchive();
+byId('cancel-job').onclick = async () => {
+  if (!selectedJob || busy) return;
+  busy = true;
+  byId('cancel-job').disabled = true;
+  const id = selectedJob;
+  try {
+    const value = await api('jobs/' + id + '/cancel', {});
+    if (selectedJob === id) showJob(value.job);
+    byId('replay-status').textContent = '任务状态已更新。';
+  } catch(error) {
+    byId('replay-status').textContent = error.message;
+  } finally {
+    busy = false;
+    await refreshQueue();
+  }
+};
+
+let readingWorkbench = false;
+async function refreshWorkbench() {
+  if (readingWorkbench) return;
+  readingWorkbench = true;
+  try {
+    const value = await api('workbench');
+    if (!populateWorkbench(value, true)) throw new Error('Unexpected workbench schema');
+  } catch {
+    if (archive) byId('archive-status').textContent = `自动刷新暂不可用，当前为 ${clock(archive.observed_at)}（上海）核对的档案。`;
+  } finally {
+    readingWorkbench = false;
+  }
+}
+
+byId('sealed-window').addEventListener('change', showSealed);
+byId('replay-window').addEventListener('change', () => { replayPositions(true); drawReplay(); });
+byId('replay-session').addEventListener('change', () => replayPositions());
+byId('replay-series').addEventListener('change', drawReplay);
+window.addEventListener('resize', drawReplay);
+if (!populateWorkbench(fallback, false)) populateArchive();
 switchSection();
 window.addEventListener('hashchange', switchSection);
-refresh();setInterval(()=>{if(!document.hidden&&!busy)refresh()},30000);
+refreshWorkbench();
+setInterval(() => { if (!document.hidden) refreshWorkbench(); }, 60000);
+setInterval(() => {
+  if (!document.hidden && !busy && location.hash === '#experiments') refreshQueue();
+}, 30000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    refreshWorkbench();
+    if (!busy && location.hash === '#experiments') refreshQueue();
+  }
+});
 </script></body></html>
