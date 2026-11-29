@@ -2,13 +2,119 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>个人模拟研究 · QTrade</title>
+<title>个人研究 · QTrade</title>
 <style>
 :root{font-family:"DM Sans","Microsoft YaHei",sans-serif;color:#132a32;background:#f5f7f8}*{box-sizing:border-box}body{margin:0}main{max-width:1168px;margin:0 auto;padding:30px 22px 60px}header,nav,.controls,.values{display:flex;align-items:center;gap:16px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #d8e0e9;padding-bottom:18px}header strong{font-size:20px}a{color:#047367}h1{font-size:32px;margin:32px 0 18px}h2{font-size:20px;margin:0 0 10px}p{line-height:1.65;color:#4c6074}section{background:white;border:1px solid #dbe3eb;border-radius:10px;padding:22px;margin:16px 0}.controls{align-items:flex-end}label{display:grid;gap:7px;font-size:14px}button,select,input{font:inherit;border-radius:6px;padding:9px 12px;border:1px solid #a4b4c2}button{background:#047367;color:white;border-color:#047367;cursor:pointer}button:disabled{opacity:.5;cursor:default}input{max-width:120px}.values{align-items:stretch}.values div{flex:1;min-width:145px;background:#f4f7fa;padding:13px}dt{color:#52667a;font-size:13px}dd{margin:5px 0 0;font-size:20px;font-variant-numeric:tabular-nums}ul{padding-left:22px}li{margin:8px 0}output{display:block;margin-top:16px}p:empty,ul:empty{display:none}@media(max-width:480px){main{padding:18px 12px}section{padding:16px}.controls{gap:10px}h1{font-size:27px}}
 header{display:block;background:#102d35;color:#fff;border:0;padding:0}header .frame{max-width:1168px;margin:auto;padding:0 24px}header nav{min-height:61px;justify-content:space-between;border-bottom:1px solid #345058}header a{color:#fff;text-decoration:none}header .links{display:flex;gap:22px}header h1{margin:0;padding:26px 0 30px}header .brand{font-size:19px;font-weight:700}main{padding-top:8px}
+  [hidden] { display: none !important; }
+  header h1 { padding-bottom: 6px; }
+  header .subtitle { color: #bed1d6; margin: 0; padding: 0 0 25px; }
+  :focus-visible { outline: 2px solid #23a695; outline-offset: 3px; }
+  .research-nav { gap: 5px; margin: 12px 0 14px; }
+  .research-nav a {
+    color: #536b74; border-radius: 7px; padding: 9px 13px; text-decoration: none;
+  }
+  .research-nav a[aria-current], .research-nav a:hover {
+    color: #09635a; background: #e4f2ef;
+  }
+  .research-nav a[aria-current] { font-weight: 650; }
+  .archive-status { color: #536b74; font-size: 14px; }
+  .values { gap: 10px; }
+  .values dd { color: #132a32; font-weight: 640; }
+  .scroll { overflow-x: auto; margin-top: 12px; }
+  .scroll:empty { display: none; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid #edf0f1; text-align: left; white-space: nowrap; }
+  th { color: #536b74; font-size: 13px; font-weight: 650; }
+  tr:last-child td { border-bottom: 0; }
+  .feature-grid { display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .feature-grid article { background: #f5f7f8; padding: 14px; border-radius: 8px; min-width: 0; }
+  .feature-grid h3 { margin: 0; font-size: 17px; }
+  .feature-grid p { margin-bottom: 0; }
+  .feature-grid details { margin-top: 9px; font-size: 14px; }
+  summary { cursor: pointer; color: #047367; }
+  .decision { border-left: 3px solid #167c70; padding: 0 0 0 12px; }
+  .window-control { display: flex; align-items: center; gap: 10px; margin: 12px 0; max-width: max-content; }
+  .history-chart { width: 100%; max-height: 275px; }
+  @media (max-width: 720px) { .feature-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
-<body><header><div class="frame"><nav aria-label="QTrade 导航"><a class="brand" href="/">QTrade</a><div class="links"><a href="/dashboards/#personal">模拟收益</a><a href="/#/data">行情</a></div></nav><h1>个人模拟研究</h1></div></header><main>
+<body>
+<header><div class="frame">
+  <nav aria-label="QTrade 导航"><a class="brand" href="/">QTrade</a><div class="links"><a href="/dashboards/#personal">模拟收益</a><a href="/dashboards/#market">行情</a></div></nav>
+  <h1>个人研究</h1>
+  <p class="subtitle">3 万元模拟组合 · 沪深主板</p>
+</div></header>
+<main>
+<nav class="research-nav" aria-label="个人研究栏目">
+  <a href="#models" data-research-section="models">模型与因子</a>
+  <a href="#backtests" data-research-section="backtests">策略与回测</a>
+  <a href="#experiments" data-research-section="experiments">模拟实验</a>
+</nav>
+<p id="archive-status" class="archive-status" role="status"></p>
+
+<div id="research-models">
+  <section aria-labelledby="model-heading">
+    <h2 id="model-heading">模型训练档案</h2>
+    <dl id="model-totals" class="values"></dl>
+    <div id="model-runs" class="scroll" tabindex="0" aria-label="模型记录，可横向滚动"></div>
+  </section>
+  <section aria-labelledby="factor-heading">
+    <h2 id="factor-heading">因子与特征</h2>
+    <div class="feature-grid">
+      <article><h3>native9</h3><p>9 项日线特征，覆盖动量、反转、波动率、量价相关、成交额和区间位置。用于 C0、M1 和 M3。</p>
+        <details><summary>查看 9 项特征</summary><ul>
+          <li>20 日动量、60 日动量</li><li>1 日反转、5 日反转</li><li>10 日低波动、20 日低波动</li>
+          <li>20 日量价相关、20 日平均成交额、20 日 RSV</li>
+        </ul></details>
+      </article>
+      <article><h3>Alpha158</h3><p>Qlib 的 158 项特征，包括 K 线形态、价格位置、趋势、波动、涨跌幅分布及量价统计。用于 M2 和 M4。</p></article>
+      <article><h3>简单因子对照</h3><p>动量 20 以过去 20 个交易会话的价格收益排序；反转 5 使用过去 5 个会话收益的相反方向。两者和 M4 使用同一 S1／MA60 组合规则进行回测。</p></article>
+    </div>
+  </section>
+</div>
+
+<div id="research-backtests" hidden>
+  <section aria-labelledby="policy-heading">
+    <h2 id="policy-heading">组合策略</h2>
+    <div class="feature-grid">
+      <article><h3>个人 P3/C0 · S0</h3><p>冻结 C0 信号，最多 5 股，每 10 个交易会话复核组合，目标股票仓位 50%。</p></article>
+      <article><h3>个人 P4 · M4／S1／MA60</h3><p>季度 M4 模型，最多 3 股，每 10 个交易会话复核。用信号日已知的宽基收盘与 60 日均线确定 50% 或 25% 目标股票仓位。</p></article>
+      <article><h3>S2 研究对照</h3><p>最多 5 股，每 20 个交易会话复核。S0、S1 和 S2 的正常持有规则为 5 至 20 个会话。</p></article>
+    </div>
+  </section>
+  <section aria-labelledby="p3-heading">
+    <h2 id="p3-heading">P3 候选历史评估</h2>
+    <p>包含首轮、季度更新、MA60 和滑点场景。评价数据涵盖 2025 年及 2026 年已观察历史。</p>
+    <div id="p3-results" class="scroll" tabindex="0" aria-label="P3 评估，可横向滚动"></div>
+    <p id="p3-decision" class="decision"></p>
+  </section>
+  <section aria-labelledby="p4-heading">
+    <h2 id="p4-heading">P4 简单因子同规则对照</h2>
+    <p>M4、动量 20 和反转 5 均沿用 S1／MA60。费后收益、最大回撤和股票暴露按各自历史窗口展示。</p>
+    <div id="p4-results" class="scroll" tabindex="0" aria-label="P4 对照，可横向滚动"></div>
+    <p id="p4-decision" class="decision"></p>
+  </section>
+  <section aria-labelledby="comparison-heading">
+    <h2 id="comparison-heading">P4 与 P3/C0 的共同确认会话</h2>
+    <p id="comparison-window"></p>
+    <div id="shared-window" class="scroll" tabindex="0" aria-label="共同会话结果，可横向滚动"></div>
+  </section>
+  <section aria-labelledby="replay-archive-heading">
+    <h2 id="replay-archive-heading">C0 冻结重放档案</h2>
+    <p id="replay-archive-status"></p>
+    <div id="replay-summary" class="scroll" tabindex="0" aria-label="冻结重放结果，可横向滚动"></div>
+    <div id="replay-curve" hidden>
+      <label class="window-control">净值走势
+        <select id="replay-window"><option value="valid">2025 验证窗口</option><option value="test">2026 已观察窗口</option></select>
+      </label>
+      <canvas id="replay-chart" class="history-chart" width="960" height="225" role="img" aria-label="C0 冻结重放净值走势"></canvas>
+      <p id="replay-curve-dates"></p>
+    </div>
+  </section>
+</div>
+
+<div id="research-experiments" hidden>
 <section><h2>持仓价格压力测试</h2>
 <p>以所选账户最后一个已结算交易日为起点，模拟所有股票同比例涨跌后的净值。现金和应收项目保持原值，持仓数量固定，场景内没有交易费用。</p>
 <form class="controls" id="scenario"><label>模拟账户<select id="account"><option value="p4">个人 P4 · 候选</option><option value="c0">个人 P3/C0 · 对照</option></select></label>
@@ -18,7 +124,9 @@ header{display:block;background:#102d35;color:#fff;border:0;padding:0}header .fr
 <section><h2>冻结策略重放</h2><p>使用既有的预测与交易费用规则，对已观察的历史执行诊断重放。</p>
 <p id="health" role="status">正在读取研究队列…</p><button type="button" id="replay" disabled>提交重放</button>
 <p id="replay-status" role="status"></p><ul id="jobs" aria-label="本浏览器提交的重放"></ul></section>
+</div>
 </main>
+<script type="application/json" id="research-archive">null</script>
 <script>
 const byId=id=>document.getElementById(id);
 const base='/research/personal/api/';
@@ -47,6 +155,149 @@ byId('scenario').addEventListener('submit',async event=>{
   }catch(error){panel.textContent='模拟未完成：'+error.message}finally{byId('calculate').disabled=false}
 });
 const states={HALTED:'已停机，等待对账',OFFLINE:'执行器离线',READY:'可提交',RECONCILIATION_REQUIRED:'等待对账',PENDING_VALIDATION:'待验证',VALIDATING:'验证中',RUNNING:'运行中',COMPLETED:'已完成',REJECTED:'已拒绝',FAILED:'失败',CANCELLED:'已取消'};
+const countFmt = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 0});
+const clockFmt = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'short'});
+const hasNumber = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+const cny = value => hasNumber(value) ? fmt.format(Number(value)) : '—';
+const pct = value => hasNumber(value) ? (Number(value) * 100).toFixed(2) + '%' : '—';
+const count = value => hasNumber(value) ? countFmt.format(Number(value)) : '—';
+const clock = value => value && Number.isFinite(Date.parse(value)) ? clockFmt.format(new Date(value)) : '—';
+const names = {native9: 'native9', alpha158: 'Alpha158', ridge: 'Ridge', lightgbm: 'LightGBM', momentum20: '动量 20', reversal5: '反转 5'};
+const windows = {valid: '2025 验证窗口', test: '2026 已观察窗口'};
+const archive = JSON.parse(byId('research-archive').textContent);
+
+function table(id, headings, rows) {
+  if (!rows.length) return;
+  const element = document.createElement('table');
+  const header = element.createTHead().insertRow();
+  for (const name of headings) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = name;
+    header.append(th);
+  }
+  const body = element.createTBody();
+  for (const values of rows) {
+    const row = body.insertRow();
+    for (const value of values) row.insertCell().textContent = value ?? '—';
+  }
+  byId(id).replaceChildren(element);
+}
+
+function results(id, group) {
+  table(id + '-results', ['模型／因子', '组合', '评价窗口', '费后损益（元）', '费后收益', '最大回撤', '平均股票暴露', '费用（元）', '成交', '结果状态'],
+    group.metrics.map(row => [names[row.model_id] || row.model_id, row.policy_id, row.evaluation_kind, cny(row.net_profit_cny),
+      pct(row.net_return), pct(row.maximum_drawdown), pct(row.mean_stock_exposure), cny(row.transaction_fees_cny), count(row.fills), row.status]));
+  byId(id + '-decision').textContent = group.decision || (group.metrics.length ? '' : '暂无已发布的评估记录。');
+}
+
+function drawReplay() {
+  const run = archive?.replay?.windows[byId('replay-window').value];
+  if (!run) return;
+  const canvas = byId('replay-chart');
+  if (!canvas.clientWidth) return;
+  canvas.width = canvas.clientWidth;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const values = run.curve.map(point => hasNumber(point[1]) ? Number(point[1]) : null);
+  const confirmed = values.filter(value => value !== null);
+  if (!confirmed.length) return;
+  const low = Math.min(...confirmed);
+  const span = Math.max(Math.max(...confirmed) - low, 1);
+  const pad = 23;
+  const left = 90;
+  const dx = (canvas.width - left - pad) / Math.max(values.length - 1, 1);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = '14px sans-serif';
+  for (const tick of [0, .5, 1]) {
+    const y = canvas.height - pad - (canvas.height - 2 * pad) * tick;
+    ctx.strokeStyle = '#dbe3e7';
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(canvas.width - pad, y);
+    ctx.stroke();
+    ctx.fillStyle = '#536b74';
+    ctx.fillText(cny(low + span * tick), 2, y + 4);
+  }
+  ctx.strokeStyle = '#047367';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  let gap = true;
+  values.forEach((value, index) => {
+    if (value === null) {
+      gap = true;
+      return;
+    }
+    const x = left + index * dx;
+    const y = canvas.height - pad - ((value - low) / span) * (canvas.height - 2 * pad);
+    if (gap) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+    gap = false;
+  });
+  ctx.stroke();
+  byId('replay-curve-dates').textContent = `${run.start_session} 至 ${run.end_session} · ${count(run.completed_closes)} 个已确认收盘`;
+}
+
+function populateArchive() {
+  if (archive?.schema_version !== 'qtrade.personal-research-summary.v1') {
+    byId('archive-status').textContent = '当前部署尚未载入个人研究档案。';
+    return;
+  }
+  byId('archive-status').textContent = `研究档案于 ${clock(archive.observed_at)} 读取（上海时间）。`;
+  for (const [label, value] of [
+    ['模型组', archive.model_count], ['实际拟合', archive.fit_count],
+    ['候选历史评估', archive.p3.metrics.length], ['同规则因子对照', archive.p4.metrics.length]
+  ]) {
+    const cell = document.createElement('div');
+    const term = document.createElement('dt');
+    const detail = document.createElement('dd');
+    term.textContent = label;
+    detail.textContent = count(value);
+    cell.append(term, detail);
+    byId('model-totals').append(cell);
+  }
+  table('model-runs', ['模型', '特征集', '算法', '状态', '本记录拟合', '完成时间（上海）'],
+    archive.models.map(row => [row.model_id, names[row.feature_set] || row.feature_set, names[row.algorithm] || row.algorithm,
+      states[row.state] || row.state, count(row.fit_count), clock(row.completed_at)]));
+  results('p3', archive.p3);
+  results('p4', archive.p4);
+
+  const shared = archive.comparison;
+  byId('comparison-window').textContent = shared?.state === 'COMPLETED'
+    ? `${shared.start_session} 至 ${shared.end_session} · ${count(shared.common_sessions)} 个共同会话。收益率按各账户的区间起点净值计算。`
+    : '共同会话尚待账本确认。';
+  if (shared?.state === 'COMPLETED') {
+    table('shared-window', ['账户', '期初净值（元）', '期初股票市值（元）', '期末净值（元）', '区间损益（元）', '区间收益', '区间回撤', '费用（元）'],
+      shared.accounts.map(row => [row.account === 'p4' ? '个人 P4' : '个人 P3/C0', cny(row.opening_nav_cny),
+        cny(row.opening_stock_market_value_cny), cny(row.closing_nav_cny), cny(row.net_profit_cny), pct(row.net_return),
+        pct(row.common_max_drawdown), cny(row.transaction_fees_cny)]));
+  }
+  const replay = archive.replay;
+  byId('replay-archive-status').textContent = replay
+    ? `已归档。父模型拟合 ${count(replay.parent_model_fits)} 次，本次重放新增拟合 ${count(replay.model_fits)} 次。`
+    : '暂无完成的冻结重放。';
+  if (replay) {
+    table('replay-summary', ['窗口', '日期', '交易会话', '净收益', '最大回撤', '平均现金占比', '费用（元）', '成交'],
+      Object.entries(replay.windows).map(([key, row]) => [windows[key], row.start_session + ' 至 ' + row.end_session,
+        count(row.completed_closes), pct(row.net_return), pct(row.max_drawdown), pct(row.mean_cash), cny(row.fees), count(row.fills)]));
+    byId('replay-curve').hidden = false;
+    byId('replay-window').addEventListener('change', drawReplay);
+  }
+}
+
+function switchSection() {
+  const links = [...document.querySelectorAll('[data-research-section]')];
+  const section = location.hash.slice(1);
+  const selected = links.some(link => link.dataset.researchSection === section) ? section : 'models';
+  for (const link of links) {
+    const name = link.dataset.researchSection;
+    byId('research-' + name).hidden = name !== selected;
+    if (name === selected) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  if (selected === 'backtests') drawReplay();
+}
+
 let busy=false;
 async function refresh(){
   try{
@@ -63,5 +314,8 @@ byId('replay').onclick=async()=>{
   try{const value=await api('jobs',{});byId('replay-status').textContent='已提交重放 '+value.job.id}
   catch(error){byId('replay-status').textContent='提交结果：'+error.message}finally{busy=false;await refresh()}
 };
+populateArchive();
+switchSection();
+window.addEventListener('hashchange', switchSection);
 refresh();setInterval(()=>{if(!document.hidden&&!busy)refresh()},30000);
 </script></body></html>

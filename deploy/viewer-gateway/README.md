@@ -42,6 +42,12 @@ python shared_market.py render /private/market-quotes.json dashboard.html /priva
 
 从看板进入 `/research/personal/` 可直接提交持仓价格压力测试，结果由该账户已结算净值、股票市值及选定涨跌幅计算。该任务不修改账本。原生冻结策略重放的提交取决于其执行器和队列状态，研究任务按访客浏览器隔离。原生个人 API、研究档案及交易写操作沿用原有访问边界。
 
+个人研究页也提供模型和因子、组合策略、P3 历史评估、P4 因子对照及已完成 C0 重放的净值与指标。以下命令通过既有个人服务身份读取档案，将供访客查阅的字段写入运行页面。页面标明档案读取时间。新的归档验收后再次生成，运行页面保存在 Git 工作树之外。
+
+```sh
+python -B personal_research_snapshot.py --upstream-port 8140 --personal-credentials /private/personal-reader.json personal_research.html /private/gateway/personal_research.html
+```
+
 ## 查看者管理与验收
 
 使用 `manage_accounts.py` 的 `set` 新建查看者或轮换密码，`remove` 撤销查看者。更新注册表后重新生成 Caddyfile 并重启网关，使新配置生效。账户文件只包含 bcrypt 摘要。浏览器退出入口为 `/_qtrade/logout`。
