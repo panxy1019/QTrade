@@ -351,28 +351,38 @@ def compute_hf_struct3_from_intraday_bars(bars_df: pd.DataFrame) -> pd.DataFrame
 
     4.7-year cross-cycle verified (2022-04..2026-12, 131k HF rows from 40M+ 1m bars):
     - `hf_upside_rv_ratio`: 1m/5m upside realized-variance share (intraday Sortino asymmetry)
+    - `hf_close_vs_vwap`: (session close / session VWAP) - 1 (closing institutional strength)
+    - `hf_smart_money_spread`: top-20% |ret|/sqrt(amt) bar VWAP vs session VWAP (smart money spread)
+    - `hf_intraday_max_dd`: path-exact intraday max drawdown (high/close peak to low/close trough)
     - `hf2_open_to_vwap`: (session VWAP / session open) - 1 (institutional accumulation)
     - `hf2_pm_minus_am_ret`: PM return minus AM return (negative sign = morning leadership)
     All ratios are strictly intraday and scale-invariant (immune to overnight stock splits).
     """
+    cols = [
+        "ticker",
+        "date",
+        "hf_upside_rv_ratio",
+        "hf_close_vs_vwap",
+        "hf_smart_money_spread",
+        "hf_intraday_max_dd",
+        "hf_open30m_ret",
+        "hf_last30m_ret",
+        "hf2_open_to_vwap",
+        "hf2_pm_minus_am_ret",
+    ]
     if bars_df.empty:
-        return pd.DataFrame(
-            columns=[
-                "ticker",
-                "date",
-                "hf_upside_rv_ratio",
-                "hf2_open_to_vwap",
-                "hf2_pm_minus_am_ret",
-            ]
-        )
+        return pd.DataFrame(columns=cols)
 
     df = bars_df.sort_values(["ticker", "date", "hhmm"]).copy()
+    eps = 1e-12
     out_rows: list[dict[str, Any]] = []
     for (tk, d), g in df.groupby(["ticker", "date"], sort=False):
         if len(g) < 12:
             continue
         c = g["close"].to_numpy(dtype=float)
         o = g["open"].to_numpy(dtype=float)
+        h = g["high"].to_numpy(dtype=float) if "high" in g.columns else c
+        lo = g["low"].to_numpy(dtype=float) if "low" in g.columns else c
         v = g["volume"].to_numpy(dtype=float)
         hhmm = g["hhmm"].to_numpy(dtype=str)
         if o[0] <= 0 or c[-1] <= 0:
@@ -385,10 +395,30 @@ def compute_hf_struct3_from_intraday_bars(bars_df: pd.DataFrame) -> pd.DataFrame
         if "vwap" in g.columns and np.all(np.isfinite(g["vwap"].to_numpy(dtype=float))):
             px_v = g["vwap"].to_numpy(dtype=float)
         else:
-            px_v = (g["high"].to_numpy(dtype=float) + g["low"].to_numpy(dtype=float) + c) / 3.0
+            px_v = (h + lo + c) / 3.0
         vol_sum = float(np.sum(v))
         sess_vwap = float(np.sum(px_v * v) / vol_sum) if vol_sum > 0 else float(np.mean(c))
         open_to_vwap = sess_vwap / o[0] - 1.0
+        close_vs_vwap = c[-1] / max(sess_vwap, eps) - 1.0
+
+        # Path-exact intraday max drawdown (matches minute_bar_pipeline.py)
+        bar_hi = np.maximum(h, c)
+        bar_lo = np.minimum(lo, c)
+        peaks = np.maximum.accumulate(bar_hi)
+        intraday_dd = float(np.max(1.0 - bar_lo / np.maximum(peaks, eps)))
+
+        # Smart money spread: top-20% dollar-volume bars ranked by |ret|/sqrt(amt)
+        r_full = np.concatenate(([0.0], rets))
+        amt = np.maximum(v, 0.0) * np.maximum(px_v, eps)
+        t_amt = float(np.sum(amt))
+        smart_metric = np.abs(r_full) / np.sqrt(np.maximum(amt, 1.0))
+        order_sm = np.argsort(-smart_metric)
+        cum_a = np.cumsum(amt[order_sm])
+        cut = min(len(c), max(1, int(np.searchsorted(cum_a, 0.20 * max(t_amt, 1.0)) + 1)))
+        sm_idx = order_sm[:cut]
+        v_seg = np.maximum(v, 1.0)
+        sm_vwap = float(np.sum(c[sm_idx] * v_seg[sm_idx]) / np.sum(v_seg[sm_idx]))
+        smart_money_spread = sm_vwap / max(sess_vwap, eps) - 1.0
 
         am_mask = hhmm < "1230"
         pm_mask = hhmm >= "1230"
@@ -403,26 +433,31 @@ def compute_hf_struct3_from_intraday_bars(bars_df: pd.DataFrame) -> pd.DataFrame
         else:
             pm_minus_am = 0.0
 
+        # Open-30m (<=10:00) and Last-30m (after 14:30) intraday slice returns (matches minute_bar_pipeline.py)
+        open30_idx = np.flatnonzero(hhmm <= "1000")
+        p_1000 = float(c[open30_idx[-1]]) if len(open30_idx) > 0 else float(c[0])
+        mid_idx = np.flatnonzero(hhmm <= "1430")
+        p_1430 = float(c[mid_idx[-1]]) if len(mid_idx) > 0 else p_1000
+        open30m_ret = p_1000 / max(float(o[0]), eps) - 1.0
+        last30m_ret = float(c[-1]) / max(p_1430, eps) - 1.0
+
         out_rows.append(
             {
                 "ticker": str(tk),
                 "date": str(d),
                 "hf_upside_rv_ratio": float(upside_rv),
+                "hf_close_vs_vwap": float(close_vs_vwap),
+                "hf_smart_money_spread": float(smart_money_spread),
+                "hf_intraday_max_dd": float(intraday_dd),
+                "hf_open30m_ret": float(open30m_ret),
+                "hf_last30m_ret": float(last30m_ret),
                 "hf2_open_to_vwap": float(open_to_vwap),
                 "hf2_pm_minus_am_ret": float(pm_minus_am),
             }
         )
     if not out_rows:
-        return pd.DataFrame(
-            columns=[
-                "ticker",
-                "date",
-                "hf_upside_rv_ratio",
-                "hf2_open_to_vwap",
-                "hf2_pm_minus_am_ret",
-            ]
-        )
-    return pd.DataFrame(out_rows)
+        return pd.DataFrame(columns=cols)
+    return pd.DataFrame(out_rows, columns=cols)
 
 
 def _fetch_alpaca_recent_5m_bars(
