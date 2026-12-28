@@ -39,3 +39,22 @@ QTrade 主仓按通用平台、个人平台、研究和展示四个目录维护�
 - **三市场只读实时量化数据看板（`deploy/vercel_dashboard/`）**：
   - 采用 Vercel Serverless Functions（`api/auth.mjs` / `api/live.mjs`）+ 静态前端提供零构建三市场实时盯市与每日复盘可视化；所有访问账号、密码、Cookie 签名密钥及可选私有账本仓库均通过运行时环境变量注入，默认 fail-closed 且强制 `LIVE_TRADING_ENABLED=false`。
 - **安全与已知限制**：所有策略引擎与回测脚本均强制校验 `LIVE_TRADING_ENABLED=false`，外部只读数据 Key（如 Alpaca）仅通过环境变量注入、严禁硬编码入库；当前美股 30 龙头池在早期历史段存在一定现代市值选股幸存者偏差（已在治理队列中登记无幸存者偏差的 `U100 v2` 候选方案供后续实盘赛马与审批）。
+## 2026-12-21～12-28 隔离 5 池架构、交易所时间戳节假日护栏、Phase 7 全市场升级与 A 股 Phase 8 解耦多层次风控
+
+新增独立 5 池只读模拟引擎（`ashare_dual_pool_engine.py`、`hk_dual_pool_engine.py`、`us_u100_shortterm_engine.py`）、配套跟踪/云端检查点脚本（`run_ashare_dual_pool_tracker.py`、`run_hk_dual_pool_tracker.py`、`run_us_u100_live_tracker.py`、`run_github_cloud_step.py`）、单元测试（`test_clean_5pools.py`、`test_github_cloud_step.py`，均双工作树镜像至 `personal/`）以及大截面 GPU 因子工厂（`colab/train_gpu_v7_superfactory.py`、`colab/train_gpu_v8_horizon_daily.py`、`colab/ingest_multimarket_minute_lake.py`）：
+
+- **A 股双池 Phase 7/8：选股因子增强 + 解耦多层次风控 + 纯 30 年国债 ETF 泊车（`ashare_dual_pool_engine.py`）**：
+  - 针对缩量阴跌期（市场宽度跌破 `25%` 却未触发 `<16%` 二元瀑布熔断）暴露的“8 日轮动周期与风险管理耦合”问题，经三路并行 **129,408 次**实盘同口径 8 相位 + 2x 滑点消融实验，落地与 8 日调仓完全解耦的日频风控层：
+    - **Layer 4 `CloudSlowBleed` 三阶慢熊控仓**（纯收盘价零外部依赖，全量 2,759 股与云端轻量 225 股宽度缓存相关性 `r = 0.988–0.995`）：Stage 1（5 日 MA20 宽度急挫 `<= -30pp` 且 `< 45%`，粘滞恢复）降仓至 `65%`（`100w`）/ `70%`（`5w`）；Stage 2（等权市场 `< MA20` 且 `MA5 < MA20`）降仓至 `50%`（`100w`）/ `75%`（`5w`）；Stage 3（既有极端瀑布熔断 `WF16/WF18`）归 `0%`。非换仓日独立执行减仓与风控解除后的快速等比回补，**绝不重置 8 日选股轮动钟**，并引入 `bought_today_qty` 实现部分加仓的精确 T+1 锁仓。
+    - **M6 纯主权债 T+0 泊车（`sh511090` 30 年国债 ETF）**：闲置资金 `>= 20%` 时自动泊入免印花税、真实 T+0 交易的 `sh511090`（万 1 佣金低消 ¥5，1 手约 ¥12,445 兼容大/小资金池；不足 1 手自动持现金），风控解除当日开盘 T+0 先卖债再补股，规避黄金牛市样本期过拟合。
+    - **Layer 2 `L2P50` 抛物线减半止盈**：对大幅加速浮盈股（`100w` 弱市 `+45%/-8%`、`5w` 全天候 `+50%/-12%`）一次性锁定 50% 利润（`l2_profit_locked` 防重复触发）并保留底仓。
+  - **诚实证伪（坚决不上线）**：38,560 次实验证伪 Layer 1 个股硬止损（A 股涨跌停与均值回归下 `60%–89%` 止损股 20 日内反弹 `+7%..+18%`，Shapley 边际贡献为负 `-0.124 Cal` / 最大回撤反恶化 `+0.56pp`）；同时证伪朴素组合 HWM 净值回撤硬停机（底部锁死踏空 V 型反弹，`Calmar 2.65 → 1.80`）。
+  - **100w 选股增强**：叠加 `7%` 纯日频沪深 300 60 日下行 Beta 质量（`DB60bm07`）；**5w 浓缩池增强**：升级 Top-7 8d/Drop1 + 严格 T 收盘配对挑战者滞后门控（`paired_score_margin=2.75`）+ 等权市场 10 日下行波动率降仓阀（`mkt_down_vol10 > 35%`）。
+- **美股 `U100` 隔离短线池 Phase 7（`us_u100_shortterm_engine.py` + `us_quant_engine.py`）**：
+  - 全面转向纯多头 + `45%` 顺趋势黄金（单均线 `GLD > MA45`）架构，消除熊市反弹做空轧空磨损；核心融合 `65% CoreBlendV2 + 20% Beta 残差动量 + 15% FIP120` + 7 因子在线 5m 高频扩展 + 60 日相关性上限 `0.82` + `score_margin=0.20` + `Hybrid_BullDip`（`75%` 多头 / `15%` GLD）+ 非对称 `DownReLU(down_beta60)` 排雷护盾，并修复在线 `EarnShield` 财报避雷盾与 5m 高频因子衰减问题。
+- **港股双池 Phase 7 `F8`（`hk_dual_pool_engine.py`）**：
+  - 融合机构因子 + `30%` 恒指下行 Beta 质量 + `12%` 120 日回撤韧性（`max_dd120`）+ 免印花税恒科/恒指智能反指路由（`7552.HK` / `7500.HK`）+ 高波杠杆减半（`>32%`）+ 严格 T-1 `^TNX` 利率与 10 日南向净流出反指增强（封顶 `30%`）+ `2840.HK` 双均线黄金防御；`100w` 采用 Top-5 信念平方根反波加权，`5w` 严格执行港股整手可负担约束与最低佣金模拟。
+- **交易所时间戳节假日熔断护栏与双状态分离（`run_github_cloud_step.py`）**：
+  - 新增 `extract_quote_date()` 与 `is_market_session_active()`，在三市场盘中与盘后检查点核验基准标的实时报价日期（`QQQ/SPY`、`2800.HK/3033.HK`、`sh000300/sh000001`），彻底杜绝圣诞/春节/台风等休市日使用前日陈旧报价触发误换仓或重复结算；拆离 `active_regime` 与 `next_plan_regime` 避免非换仓日状态混淆。
+- **大截面 A 股 GPU 因子研究工厂（`colab/train_gpu_v7_superfactory.py` & `colab/train_gpu_v8_horizon_daily.py`）**：
+  - 补齐多架构 GPU 严格清洗 Walk-Forward 训练脚本与多市场分钟级数据湖同步工具，修复 v8 中 `va_dd20` 极性反转问题并通过 `6/6` 零前视泄漏自检（`max_diff = 0.00e+00`）。所有模块均严格强制 `LIVE_TRADING_ENABLED=false`，零硬编码密钥。
